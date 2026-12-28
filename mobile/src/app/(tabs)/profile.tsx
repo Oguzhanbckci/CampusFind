@@ -21,11 +21,18 @@ import {
   fetchBackendHealth,
   fetchItems,
   fetchMyClaims,
+  fetchMyTrust,
   isApiUrlConfigured,
   previewMatch,
 } from '@/services/api';
 import { isSupabaseConfigured } from '@/services/supabase';
-import type { ClaimRecord, HealthResponse, ItemRecord, MatchResult } from '@/types/api.types';
+import type {
+  ClaimRecord,
+  HealthResponse,
+  ItemRecord,
+  MatchResult,
+  UserTrustSummary,
+} from '@/types/api.types';
 
 const SAMPLE_LOST = {
   type: 'LOST' as const,
@@ -66,6 +73,7 @@ export default function ProfileScreen() {
 
   const [myItems, setMyItems] = useState<ItemRecord[]>([]);
   const [myClaims, setMyClaims] = useState<ClaimRecord[]>([]);
+  const [trust, setTrust] = useState<UserTrustSummary | null>(null);
   const [loadingData, setLoadingData] = useState(false);
   const [showWeights, setShowWeights] = useState(false);
 
@@ -110,16 +118,19 @@ export default function ProfileScreen() {
     if (!session?.access_token) {
       setMyItems([]);
       setMyClaims([]);
+      setTrust(null);
       return;
     }
     setLoadingData(true);
     try {
-      const [items, claims] = await Promise.all([
+      const [items, claims, trustData] = await Promise.all([
         fetchItems({ mine: true, status: 'ALL', limit: 50 }, session.access_token),
         fetchMyClaims(session.access_token),
+        fetchMyTrust(session.access_token).catch(() => null),
       ]);
       setMyItems(items);
       setMyClaims(claims);
+      setTrust(trustData);
     } catch {
       // Baglanti hatasini sessizce gec
     } finally {
@@ -185,6 +196,49 @@ export default function ProfileScreen() {
                 <Text style={[styles.logoutText, { color: palette.dangerText }]}>Çıkış Yap</Text>
               </Pressable>
             </View>
+            {trust && (
+              <View
+                style={[
+                  styles.matchBox,
+                  {
+                    backgroundColor:
+                      trust.flag_status === 'RESTRICTED'
+                        ? palette.dangerBg
+                        : trust.flag_status === 'WATCH'
+                          ? palette.warnBg
+                          : palette.subCard,
+                    borderColor: palette.border,
+                  },
+                ]}>
+                <View style={styles.statusRow}>
+                  <Text style={[styles.breakdownTitle, { color: palette.text }]}>
+                    Güvenilirlik Puanı: {trust.trust_score}/100
+                  </Text>
+                  <Text
+                    style={[
+                      styles.badgeText,
+                      {
+                        color:
+                          trust.flag_status === 'RESTRICTED'
+                            ? palette.dangerText
+                            : trust.flag_status === 'WATCH'
+                              ? palette.warnText
+                              : palette.successText,
+                      },
+                    ]}>
+                    {trust.flag_status === 'RESTRICTED'
+                      ? 'KISITLI'
+                      : trust.flag_status === 'WATCH'
+                        ? 'İZLEMEDE'
+                        : 'NORMAL'}
+                  </Text>
+                </View>
+                <Text style={[styles.breakdownReason, { color: palette.muted }]}>
+                  Günlük talep hakkı: {trust.today_claims_count}/{trust.daily_claim_limit} · Red: {trust.claims_rejected} · Başarılı teslim: {trust.claims_successful}
+                </Text>
+                <Text style={[styles.breakdownReason, { color: palette.muted }]}>{trust.reason}</Text>
+              </View>
+            )}
           </View>
         ) : (
           <View style={[styles.card, { backgroundColor: palette.card, borderColor: palette.border }]}>

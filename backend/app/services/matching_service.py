@@ -4,6 +4,7 @@ PostgREST cift FK belirsizligine (PGRST201) takilmamak icin yalnizca temel
 .select(), .eq(), .order(), .limit(), .insert(), .update() cagrilari kullanilir.
 """
 
+import re
 from datetime import date
 from typing import Any
 
@@ -12,7 +13,10 @@ from supabase import Client
 
 from app.core.config import get_settings
 from app.matching.v1_scorer import score_pair_v1
+from app.matching.v2_scorer import score_pair_v2_hybrid
+from app.matching.v2_visual import parse_pgvector, try_encode_text
 from app.schemas import (
+    CustodyType,
     FieldScoreDetail,
     ItemInput,
     ItemMatchOut,
@@ -20,20 +24,123 @@ from app.schemas import (
     LocationPoint,
 )
 
+# KVKK (A3): Herkese acik ilan yanitlarinda owner.email dondurulmez!
+ITEM_SELECT_V2 = (
+    "id,user_id,type,status,title,description,main_category,sub_category,"
+    "color,brand,location_id,event_date,photo_url,verification_question,"
+    "custody_type,custody_note,image_embedding,created_at,"
+    "location:campus_locations(id,name,zone_code,latitude,longitude),"
+    "owner:users(id,full_name,is_campus_verified)"
+)
+
 ITEM_SELECT = (
+    "id,user_id,type,status,title,description,main_category,sub_category,"
+    "color,brand,location_id,event_date,photo_url,verification_question,"
+    "custody_type,custody_note,created_at,"
+    "location:campus_locations(id,name,zone_code,latitude,longitude),"
+    "owner:users(id,full_name,is_campus_verified)"
+)
+
+ITEM_SELECT_LEGACY = (
     "id,user_id,type,status,title,description,main_category,sub_category,"
     "color,brand,location_id,event_date,photo_url,verification_question,created_at,"
     "location:campus_locations(id,name,zone_code,latitude,longitude),"
-    "owner:users(id,full_name,email,is_campus_verified,created_at)"
+    "owner:users(id,full_name,is_campus_verified)"
 )
+
+_CUSTODY_PREFIX_RE = re.compile(r"^\[EMANET:(WITH_FINDER|BUILDING_DESK|CAMPUS_SECURITY)(?:\|([^\]]*))?\]\s*")
+_VALID_CUSTODY: set[str] = {"WITH_FINDER", "BUILDING_DESK", "CAMPUS_SECURITY"}
+
+
+def encode_legacy_custody_description(
+    description: str | None,
+    custody_type: str,
+    custody_note: str | None,
+) -> str | None:
+    """Encode custody info as a description prefix when 003 SQL columns are not migrated yet."""
+    cleaned_desc = strip_legacy_custody_prefix(description) or ""
+    if custody_type == "WITH_FINDER" and not (custody_note or "").strip():
+        return cleaned_desc or None
+    note = (custody_note or "").strip().replace("]", "")
+    prefix = f"[EMANET:{custody_type}|{note}]" if note else f"[EMANET:{custody_type}]"
+    return f"{prefix} {cleaned_desc}".strip()
+
+
+def strip_legacy_custody_prefix(description: str | None) -> str | None:
+    if not description:
+        return None
+    stripped = _CUSTODY_PREFIX_RE.sub("", description).strip()
+    return stripped or None
+
+
+def extract_custody_fields(row: dict[str, Any]) -> tuple[CustodyType, str | None, str | None]:
+    """Return (custody_type, custody_note, clean_description) with legacy prefix fallback."""
+    raw_desc = row.get("description")
+    col_type = row.get("custody_type")
+    col_note = (row.get("custody_note") or "").strip() or None
+
+    if col_type in _VALID_CUSTODY:
+        return col_type, col_note, strip_legacy_custody_prefix(raw_desc) if raw_desc else None
+
+    if isinstance(raw_desc, str):
+        match = _CUSTODY_PREFIX_RE.match(raw_desc)
+        if match:
+            parsed_type = match.group(1)
+            parsed_note = (match.group(2) or "").strip() or None
+            cleaned = raw_desc[match.end() :].strip() or None
+            return parsed_type, parsed_note, cleaned  # type: ignore[return-value]
+
+    return "WITH_FINDER", col_note, raw_desc
+
+
+def _is_missing_custody_column_error(exc: Exception) -> bool:
+    msg = str(exc).lower()
+    return (
+        "custody_type" in msg
+        or "custody_note" in msg
+        or "image_embedding" in msg
+        or "pgrst204" in msg
+    )
+
+
+def select_items_safe(sb: Client, filters: list[tuple[str, Any]] | None = None, *, order_col: str | None = None, order_desc: bool = False, limit: int | None = None) -> list[dict[str, Any]]:
+    """Run items select using ITEM_SELECT_V2, falling back cleanly if optional columns are missing."""
+    for select_str in (ITEM_SELECT_V2, ITEM_SELECT, ITEM_SELECT_LEGACY):
+        try:
+            q = sb.table("items").select(select_str)
+            for col, val in filters or []:
+                q = q.eq(col, val)
+            if order_col:
+                q = q.order(order_col, desc=order_desc)
+            if limit is not None:
+                q = q.limit(limit)
+            res = q.execute()
+            return res.data or []
+        except Exception as exc:
+            if select_str != ITEM_SELECT_LEGACY and _is_missing_custody_column_error(exc):
+                continue
+            raise
+    return []
 
 
 def row_to_item_out(row: dict[str, Any]) -> ItemOut:
-    """Convert a Supabase items row dictionary into ItemOut."""
+    """Convert a Supabase items row dictionary into ItemOut (without leaking owner.email)."""
     question = (row.get("verification_question") or "").strip() or None
+    custody_type, custody_note, clean_desc = extract_custody_fields(row)
     payload = dict(row)
+    payload["description"] = clean_desc
+    payload["custody_type"] = custody_type
+    payload["custody_note"] = custody_note
     payload["verification_question"] = question
     payload["has_verification_question"] = question is not None
+
+    owner_raw = payload.get("owner")
+    if isinstance(owner_raw, dict):
+        payload["owner"] = {
+            "id": str(owner_raw.get("id") or ""),
+            "full_name": str(owner_raw.get("full_name") or "Kullanıcı"),
+            "is_campus_verified": bool(owner_raw.get("is_campus_verified", False)),
+        }
     return ItemOut.model_validate(payload)
 
 
@@ -53,11 +160,12 @@ def _row_to_item_input(row: dict[str, Any]) -> ItemInput:
             longitude=float(loc_raw["longitude"]),
         )
 
+    _, _, clean_desc = extract_custody_fields(row)
     return ItemInput(
         id=str(row["id"]),
         type=row["type"],
         title=str(row["title"]),
-        description=row.get("description"),
+        description=clean_desc,
         main_category=str(row["main_category"]),
         sub_category=row.get("sub_category"),
         color=row.get("color"),
@@ -111,27 +219,26 @@ def run_matching_for_item(sb: Client, item_id: str) -> list[dict[str, Any]]:
     """Scan opposite active items in the same main category, upsert matches and notify."""
     settings = get_settings()
 
-    source_res = sb.table("items").select(ITEM_SELECT).eq("id", item_id).limit(1).execute()
-    if not source_res.data:
+    source_rows = select_items_safe(sb, [("id", item_id)], limit=1)
+    if not source_rows:
         return []
 
-    source_row = source_res.data[0]
+    source_row = source_rows[0]
     if source_row.get("status") != "ACTIVE":
         return []
 
     source_type = source_row.get("type")
     opposite_type = "LOST" if source_type == "FOUND" else "FOUND"
 
-    candidates_res = (
-        sb.table("items")
-        .select(ITEM_SELECT)
-        .eq("type", opposite_type)
-        .eq("status", "ACTIVE")
-        .eq("main_category", source_row["main_category"])
-        .limit(200)
-        .execute()
+    candidates = select_items_safe(
+        sb,
+        [
+            ("type", opposite_type),
+            ("status", "ACTIVE"),
+            ("main_category", source_row["main_category"]),
+        ],
+        limit=200,
     )
-    candidates = candidates_res.data or []
     saved_matches: list[dict[str, Any]] = []
 
     for other_row in candidates:
@@ -143,12 +250,39 @@ def run_matching_for_item(sb: Client, item_id: str) -> list[dict[str, Any]]:
         else:
             lost_row, found_row = other_row, source_row
 
-        result = score_pair_v1(
-            lost_item=_row_to_item_input(lost_row),
-            found_item=_row_to_item_input(found_row),
-            notify_threshold=settings.match_notify_threshold,
-            candidate_threshold=settings.match_candidate_threshold,
-        )
+        lost_item_in = _row_to_item_input(lost_row)
+        found_item_in = _row_to_item_input(found_row)
+        lost_img_emb = parse_pgvector(lost_row.get("image_embedding"))
+        found_img_emb = parse_pgvector(found_row.get("image_embedding"))
+
+        if lost_img_emb is not None or found_img_emb is not None:
+            lost_txt_emb = (
+                try_encode_text(f"{lost_item_in.title} {lost_item_in.description or ''}")
+                if lost_img_emb is None
+                else None
+            )
+            found_txt_emb = (
+                try_encode_text(f"{found_item_in.title} {found_item_in.description or ''}")
+                if found_img_emb is None
+                else None
+            )
+            result = score_pair_v2_hybrid(
+                lost_item=lost_item_in,
+                found_item=found_item_in,
+                lost_image_embedding=lost_img_emb,
+                found_image_embedding=found_img_emb,
+                lost_text_embedding=lost_txt_emb,
+                found_text_embedding=found_txt_emb,
+                notify_threshold=settings.match_notify_threshold,
+                candidate_threshold=settings.match_candidate_threshold,
+            )
+        else:
+            result = score_pair_v1(
+                lost_item=lost_item_in,
+                found_item=found_item_in,
+                notify_threshold=settings.match_notify_threshold,
+                candidate_threshold=settings.match_candidate_threshold,
+            )
 
         if result.total_score < settings.match_candidate_threshold:
             continue
@@ -259,8 +393,8 @@ def list_matches_for_item(sb: Client, item_id: str) -> list[ItemMatchOut]:
 
     for row in match_rows:
         other_id = str(row[other_fk_column])
-        other_res = sb.table("items").select(ITEM_SELECT).eq("id", other_id).limit(1).execute()
-        counterpart = row_to_item_out(other_res.data[0]) if other_res.data else None
+        other_rows = select_items_safe(sb, [("id", other_id)], limit=1)
+        counterpart = row_to_item_out(other_rows[0]) if other_rows else None
 
         score_val = float(row["total_score"])
         raw_breakdown = row.get("score_breakdown") or {}

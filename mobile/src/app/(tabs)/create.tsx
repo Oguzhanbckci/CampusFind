@@ -19,11 +19,11 @@ import {
 import { SafeAreaView } from 'react-native-safe-area-context';
 
 import { KastamonuCampusMap } from '@/components/map/KastamonuCampusMap';
-import { KASTAMONU_BUILDINGS } from '@/constants/campus';
+import { CUSTODY_LABELS, KASTAMONU_BUILDINGS } from '@/constants/campus';
 import { CATEGORY_TAXONOMY, COLORS } from '@/constants/taxonomy';
 import { useAuth } from '@/context/AuthContext';
 import { createItem, fetchLocations, uploadItemPhoto } from '@/services/api';
-import type { CampusLocation, ItemType, PhotoAssetInput } from '@/types/api.types';
+import type { CampusLocation, CustodyType, ItemType, PhotoAssetInput } from '@/types/api.types';
 
 function formatIsoDate(daysAgo = 0): string {
   const date = new Date();
@@ -52,6 +52,8 @@ export default function CreateItemScreen() {
   const [showMapPicker, setShowMapPicker] = useState(false);
   const [eventDate, setEventDate] = useState(formatIsoDate(0));
   const [verificationQuestion, setVerificationQuestion] = useState('');
+  const [custodyType, setCustodyType] = useState<CustodyType>('WITH_FINDER');
+  const [custodyNote, setCustodyNote] = useState('');
   const [submitting, setSubmitting] = useState(false);
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
 
@@ -150,6 +152,8 @@ export default function CreateItemScreen() {
     setBrand('');
     setPhoto(null);
     setVerificationQuestion('');
+    setCustodyType('WITH_FINDER');
+    setCustodyNote('');
     setEventDate(formatIsoDate(0));
     setErrorMessage(null);
   }
@@ -190,6 +194,11 @@ export default function CreateItemScreen() {
         photo_url: uploadedPhotoUrl,
         verification_question:
           itemType === 'FOUND' ? verificationQuestion.trim() || null : null,
+        custody_type: itemType === 'FOUND' ? custodyType : 'WITH_FINDER',
+        custody_note:
+          itemType === 'FOUND' && custodyType !== 'WITH_FINDER'
+            ? custodyNote.trim() || null
+            : null,
       });
 
       resetForm();
@@ -459,21 +468,53 @@ export default function CreateItemScreen() {
           </View>
 
           {itemType === 'FOUND' && (
-            <View style={[styles.card, { backgroundColor: palette.card, borderColor: palette.border }]}>
-              <Text style={[styles.label, { color: palette.text }]}>
-                Gizli Doğrulama Sorusu (Önerilir)
-              </Text>
-              <TextInput
-                value={verificationQuestion}
-                onChangeText={setVerificationQuestion}
-                placeholder="Örn: Kılıfın arkasında ne sticker'ı var?"
-                placeholderTextColor={palette.muted}
-                style={[styles.input, { backgroundColor: palette.inputBg, borderColor: palette.border, color: palette.text }]}
-              />
-              <Text style={[styles.hint, { color: palette.muted }]}>
-                Gerçek sahibini doğrulamak için kullanılır; başkalarının eşyayı sahiplenmesini önler.
-              </Text>
-            </View>
+            <>
+              <View style={[styles.card, { backgroundColor: palette.card, borderColor: palette.border }]}>
+                <Text style={[styles.label, { color: palette.text }]}>
+                  Eşya Şu An Nerede? (Emanet Noktası)
+                </Text>
+                <View style={styles.chipWrap}>
+                  {(['WITH_FINDER', 'BUILDING_DESK', 'CAMPUS_SECURITY'] as CustodyType[]).map((ct) => {
+                    const active = custodyType === ct;
+                    return (
+                      <Pressable
+                        key={ct}
+                        onPress={() => setCustodyType(ct)}
+                        style={[styles.chip, { backgroundColor: active ? palette.foundColor : palette.chipBg }]}>
+                        <Text style={[styles.chipText, { color: active ? '#FFFFFF' : palette.text }]}>
+                          {CUSTODY_LABELS[ct]}
+                        </Text>
+                      </Pressable>
+                    );
+                  })}
+                </View>
+                {custodyType !== 'WITH_FINDER' && (
+                  <TextInput
+                    value={custodyNote}
+                    onChangeText={setCustodyNote}
+                    placeholder="Örn: Zemin kat danışma, Ali Bey'e teslim edildi"
+                    placeholderTextColor={palette.muted}
+                    style={[styles.input, { backgroundColor: palette.inputBg, borderColor: palette.border, color: palette.text }]}
+                  />
+                )}
+              </View>
+
+              <View style={[styles.card, { backgroundColor: palette.card, borderColor: palette.border }]}>
+                <Text style={[styles.label, { color: palette.text }]}>
+                  Gizli Doğrulama Sorusu (Önerilir)
+                </Text>
+                <TextInput
+                  value={verificationQuestion}
+                  onChangeText={setVerificationQuestion}
+                  placeholder="Örn: Kılıfın arkasında ne sticker'ı var?"
+                  placeholderTextColor={palette.muted}
+                  style={[styles.input, { backgroundColor: palette.inputBg, borderColor: palette.border, color: palette.text }]}
+                />
+                <Text style={[styles.hint, { color: palette.muted }]}>
+                  Gerçek sahibini doğrulamak için kullanılır; başkalarının eşyayı sahiplenmesini önler.
+                </Text>
+              </View>
+            </>
           )}
 
           {errorMessage && (

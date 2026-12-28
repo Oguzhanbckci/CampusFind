@@ -1,10 +1,11 @@
-"""Kimlik dogrulama uc noktalari (kayit + profil)."""
+"""Kimlik dogrulama ve kullanici guvenilirlik skoru uc noktalari."""
 
 from fastapi import APIRouter, Depends, HTTPException
 from supabase import Client
 
 from app.core.deps import get_current_user, require_supabase, sync_public_user
-from app.schemas import RegisterRequest, UserProfile
+from app.schemas import RegisterRequest, UserProfile, UserTrustOut
+from app.services.trust_service import compute_user_trust
 
 router = APIRouter(prefix="/api/v1/auth", tags=["Kimlik Doğrulama"])
 
@@ -56,5 +57,20 @@ def register_user(
 @router.get("/me", response_model=UserProfile)
 def read_current_user(
     current_user: UserProfile = Depends(get_current_user),
+    sb: Client = Depends(require_supabase),
 ) -> UserProfile:
-    return current_user
+    trust = compute_user_trust(sb, current_user.id, persist=False)
+    return current_user.model_copy(
+        update={
+            "trust_score": trust.trust_score,
+            "flag_status": trust.flag_status,
+        }
+    )
+
+
+@router.get("/trust", response_model=UserTrustOut)
+def read_my_trust(
+    current_user: UserProfile = Depends(get_current_user),
+    sb: Client = Depends(require_supabase),
+) -> UserTrustOut:
+    return compute_user_trust(sb, current_user.id, persist=False)

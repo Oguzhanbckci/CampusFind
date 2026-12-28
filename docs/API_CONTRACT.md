@@ -42,7 +42,7 @@ Yalnızca onaylanmış (`APPROVED`) taleplerde taraflar arası güvenli sohbeti 
 `{ "code": "482915" }` veya QR metni (`KAMPUS-HANDOVER:<claim_id>:482915`) doğrular; eşleşirse iki ilanı birden `RESOLVED` olarak kapatır.
 
 ### `GET /api/v1/stats/hotspots`
-Kastamonu Üniversitesi Kuzeykent Yerleşkesi genel özetini (`total_active_lost`, `total_active_found`, `total_resolved`, `total_matches`) ve 15 bina bazlı yoğunluk sıralamasını döner.
+Kastamonu Üniversitesi Kuzeykent Yerleşkesi genel özetini (`total_active_lost`, `total_active_found`, `total_resolved`, `total_matches`, `resolution_rate_percent`, `avg_resolution_hours`), **15 bina bazlı yoğunluk sıralamasını (`hotspots`)** ve **kategori bazlı dağılımı (`top_categories`)** döner.
 
 ### `POST /api/v1/match/preview`
 
@@ -57,7 +57,12 @@ Supabase Auth kullanıcısını `email_confirm=True` ile oluşturur ve `public.u
 ```
 
 ### `GET /api/v1/auth/me` *(Bearer JWT gerekli)*
-Giriş yapmış kullanıcının `UserProfile` kaydını döner.
+Giriş yapmış kullanıcının `UserProfile` kaydını (`trust_score` ve `flag_status` dahil) döner.
+
+### `GET /api/v1/auth/trust` *(Bearer JWT gerekli)*
+Anti-Abuse güvenilirlik puanı detayını (`trust_score`, `flag_status`, `abuse_risk`, `claims_total`, `claims_rejected`, `claims_successful`, `daily_claim_limit`, `today_claims_count`, `reason`) döner.
+
+> **KVKK Gizlilik Kuralı (A3):** Herkese açık ilan (`ItemOut.owner`) ve sahiplik talebi (`ClaimOut.claimer`/`finder`) yanıtlarında `email` alanı döndürülmez; yalnızca ad-soyad ve `is_campus_verified` rozeti paylaşılır.
 
 ### `POST /api/v1/items/upload-photo` *(Bearer JWT gerekli, `multipart/form-data`)*
 `file` alanındaki görseli `Pillow` ile EXIF yön düzeltmesi yapıp en fazla `1280×1280` JPEG (`quality=82`) formatına çevirir, `item-photos` bucket'ına yükler (`bucket` yoksa public olarak oluşturur).
@@ -91,7 +96,13 @@ Yeni `LOST` veya `FOUND` ilanı oluşturur. `verification_question` yalnızca `F
 - Query parametreleri: `type` (`LOST`|`FOUND`), `main_category`, `location_id`, `status` (`ACTIVE`|`CLAIMED`|`RESOLVED`|`ALL`, varsayılan `ACTIVE`), `q` (Türkçe normalize metin araması), `mine` (`true` ise Bearer JWT zorunlu), `limit` (`1..100`, varsayılan `50`).
 
 ### `GET /api/v1/items/{id}`
-Tek ilan detayını (`location` ve `owner` bilgileri dahil) döner.
+Tek ilan detayını (`location`, `custody_type`, `custody_note` ve e-postasız `owner` bilgileri dahil) döner.
+
+### `PATCH /api/v1/items/{id}` *(Bearer JWT gerekli, sadece ilan sahibi)*
+Başlık, açıklama, kategori, renk, marka, konum, tarih, fotoğraf, doğrulama sorusu ve emanet bilgisini (`custody_type` / `custody_note`) günceller. İlan `ACTIVE` ise otomatik eşleştirme yeniden çalıştırılır.
+
+### `DELETE /api/v1/items/{id}` *(Bearer JWT gerekli, sadece ilan sahibi)*
+İlanı kalıcı olarak siler ve `{ "deleted": true, "id": "..." }` döner.
 
 ### `PATCH /api/v1/items/{id}/status` *(Bearer JWT gerekli, sadece ilan sahibi)*
 İlan durumunu `ACTIVE`, `CLAIMED` veya `RESOLVED` olarak günceller. Başka kullanıcı denemesi `403 Forbidden` döner.
@@ -136,11 +147,11 @@ Veritabanına yazmadan iki ilanı V1 skorlama motoruyla karşılaştırır.
 
 ---
 
-## 2. Planlanan Uç Noktalar (Faz 4 — V2 AI)
+## 2. V2 Yapay Zeka (Hibrit CLIP) Uç Noktası (Faz 4)
 
-| Metot | Yol | Amaç | Faz |
+| Metot | Yol | Amaç | Durum |
 | :--- | :--- | :--- | :---: |
-| `POST` | `/api/v2/match/hybrid` | CLIP (`ViT-B-32`) + `pgvector` Foto↔Foto / Foto↔Metin hibrit eşleştirme | Faz 4 |
+| `POST` | `/api/v2/match/hybrid` | Kural tabanlı skor + CLIP (`ViT-B-32`) Foto↔Foto / Foto↔Metin hibrit eşleştirme | Aktif |
 
 ---
 

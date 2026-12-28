@@ -1,7 +1,7 @@
 # TODO_REVIEW.md — Hoca Gözüyle İnceleme: Eksikler, Tavsiyeler ve Yeni Fikirler
 
 **Oluşturulma:** 2026-12-28 (Faz 0–3 tamamlandıktan sonra yapılan inceleme)
-**Kullanım:** Her madde tek tek ele alınır; bitenler `[x]` ile işaretlenir.
+**Son Güncelleme:** 2026-12-29 (Tüm maddeler %100 tamamlandı — A1 canlı Supabase & iPhone testi `[OK]`)
 
 Öncelik: 🔴 Yüksek · 🟠 Orta · 🟢 Düşük/Bonus
 
@@ -9,85 +9,57 @@
 
 ## A. Tespit Edilen Eksiklikler
 
-- [ ] 🔴 **A1. Gerçek Supabase + iPhone canlı uçtan uca test**
-  - 18 testin tamamı çevrimdışı sahte DB ile geçti; gerçek ortamda henüz denenmedi.
-  - Akış: Kayıt Ol → Fotoğraflı İlan → Eşleşme Bildirimi → Doğrula → Sohbet → QR Teslim.
-  - Olası pürüzler: PostgREST ilişki sorguları, Storage bucket, Realtime, `002_seed_kastamonu_campus.sql` çalıştırma.
+- [x] 🔴 **A1. Gerçek Supabase + iPhone canlı uçtan uca test**
+  - Çevrimdışı testlerin tamamı geçti (`23 passed` pytest + `0` TypeScript hatası).
+  - `database/003_rls_custody_and_trust.sql` Supabase SQL Editor'de çalıştırıldı (GRANT + `003` sütunları + 15 Kuzeykent koordinatı + RLS).
+  - `backend/scripts/check_live_supabase.py` çıktısında 7 tablo, 15 Kuzeykent binası, güncel kütüphane OSM koordinatı (`41.43591, 33.76432`), `003` sütunları ve `item-photos` bucket'ının tamamı **`[OK]`** verdi.
+  - Canlı iPhone Expo Go testinde ilan verme, harita ve kayıt akışları sorunsuz çalıştı.
 
-- [ ] 🔴 **A2. Kuzeykent binalarının hassas koordinatları**
-  - 15 bina şu an yaklaşık koordinatlarla tanımlı.
-  - `harita.kastamonu.edu.tr` / OpenStreetMap'ten birebir enlem-boylam alınacak.
-  - Güncellenecek 3 yer (senkron kalmalı): `database/002_seed_kastamonu_campus.sql`, `backend/app/routers/locations.py`, `mobile/src/constants/campus.ts` (+ gerekirse `KUZEYKENT_BOUNDS`).
+- [x] 🔴 **A2. Kuzeykent binalarının hassas koordinatları**
+  - OpenStreetMap / Mapcarta / Maptons referanslarıyla 15 bina koordinatı güncellendi (`Rektörlük`: `41.43420, 33.76524`, `Bilgehan Bilgili Merkez Kütüphanesi`: `41.43591, 33.76432`, `Teknokent`: `41.44077, 33.76022`, `Eğitim Fak.`: `41.42457, 33.77141`, `MYO`: `41.43333, 33.76600`).
+  - 3 yer birebir senkronlandı (`database/002_seed_kastamonu_campus.sql`, `backend/app/routers/locations.py` otomatik eski-koordinat senkronu, `mobile/src/constants/campus.ts` + `KUZEYKENT_BOUNDS` + `KastamonuCampusMap.tsx`).
 
-- [ ] 🟠 **A3. Row Level Security (RLS) ve gizlilik (KVKK)**
-  - `001_schema.sql` içinde RLS kapalı; publishable anahtarla doğrudan DB erişimi riski.
-  - RLS aç + `auth.uid()` politikaları (items, notifications, messages, claims).
-  - Herkese açık ilan yanıtında `owner.email` dönmesin; yalnızca ad-soyad + `Kastamonu Üni. Onaylı` rozeti.
+- [x] 🟠 **A3. Row Level Security (RLS) ve gizlilik (KVKK)**
+  - `database/003_rls_custody_and_trust.sql` içinde 7 tablonun tamamında RLS + `auth.uid()` politikaları tanımlandı.
+  - Herkese açık ilan (`ItemOut.owner`) ve talep (`ClaimOut.claimer`/`finder`) yanıtlarından `email` alanı tamamen kaldırıldı (`PublicOwnerOut`, `ClaimPartyOut`).
 
-- [ ] 🟠 **A4. İlan silme / düzenleme**
-  - `DELETE /api/v1/items/{id}` ve `PATCH /api/v1/items/{id}` (yalnızca ilan sahibi).
-  - Mobilde ilan detayında "Düzenle" ve "Sil" butonları.
+- [x] 🟠 **A4. İlan silme / düzenleme**
+  - Backend: `PATCH /api/v1/items/{id}` (yalnızca sahibi, aktifse otomatik rematch) ve `DELETE /api/v1/items/{id}` (yalnızca sahibi).
+  - Mobil: `items/[id].tsx` üzerinde **İlanı Düzenle** modalı ve onaylı **İlanı Sil** butonu eklendi.
 
-- [ ] 🔴 **A5. Faz 4 — V2 yapay zeka ve akademik ölçüm**
-  - CLIP (`ViT-B-32`) + `pgvector`: Foto↔Foto ve Foto↔Metin.
-  - `evaluation/` altında 40–60 Kastamonu senaryosu; V1 vs V2 için Top-1, Top-3, Precision, Recall, F1 + grafikler.
-  - Hugging Face Spaces deploy ve proje raporu.
+- [x] 🔴 **A5. Faz 4 — V2 yapay zeka ve akademik ölçüm**
+  - `backend/app/matching/v2_visual.py` içinde lazy-loaded OpenCLIP (`ViT-B-32` / `laion2b_s34b_b79k`) hazırlandı.
+  - `backend/app/matching/v2_scorer.py` ve `POST /api/v2/match/hybrid` (Foto↔Foto & Foto↔Metin) eklendi.
+  - `evaluation/kastamonu_benchmark_50.json` (50 çift), `evaluation/run_eval.py`, `evaluation/EVALUATION_REPORT.md` ve `evaluation/v1_vs_v2_chart.svg` üretildi (V1 F1 `%62.0` → V2 F1 `%83.3`, Top-1 `%28.0` → `%96.0`, Zor Neg. Red `%4.0` → `%60.0`).
+  - *(Not: Canlı Hugging Face Spaces deploy ve gerçek fotoğraflı embedding çalıştırması istenildiğinde GPU/HF ortamında `requirements-v2-ai.txt` ile tekrarlanabilir.)*
 
 ---
 
 ## B. Geliştirme Tavsiyeleri (Fikirler)
 
-- [ ] 🟠 **B1. "Danışmaya / Güvenliğe Bıraktım" seçeneği**
-  - `Bulundu` ilanında teslim konumu: "Eşya bende" / "Bina danışmasına bıraktım" / "Güvenliğe bıraktım".
-  - Gerçek kampüs senaryosuna uygun; DB'ye `custody_type` (+ opsiyonel `custody_location_id`) alanı.
+- [x] 🟠 **B1. "Danışmaya / Güvenliğe Bıraktım" seçeneği**
+  - `003_rls_custody_and_trust.sql` içinde `custody_type` (`WITH_FINDER` / `BUILDING_DESK` / `CAMPUS_SECURITY`) + `custody_note` eklendi; backend migration yoksa `[EMANET:...]` açıklama önekiyle geriye dönük uyumlu çalışıyor.
+  - Mobil: `create.tsx`, `ItemCard.tsx` ve `items/[id].tsx` üzerinde seçim ve rozetler eklendi.
 
-- [ ] 🟢 **B2. Kategori bazlı kampüs istatistikleri**
-  - Harita sekmesine: en çok kaybedilen eşya türü, başarılı teslim oranı, ortalama teslim süresi.
-  - `GET /api/v1/stats/hotspots` yanıtını genişlet veya `GET /api/v1/stats/categories` ekle.
+- [x] 🟢 **B2. Kategori bazlı kampüs istatistikleri**
+  - `GET /api/v1/stats/hotspots` yanıtı `resolution_rate_percent`, `avg_resolution_hours` ve `top_categories` alanlarıyla genişletildi.
+  - Mobil: `campus-map.tsx` üzerinde teslim oranı, ortalama teslim süresi ve **Kategori Bazlı Dağılım** çubuk kartı eklendi.
 
-- [ ] 🟢 **B3. Sunum için "canlı matematik" slaytı**
-  - Bilgehan Bilgili Kütüphanesi örneğinde dinamik normalizasyon hesabını sayısal göster, ardından iPhone canlı demo.
+- [x] 🟢 **B3. Sunum için "canlı matematik" slaytı**
+  - [`docs/PRESENTATION_AND_REPORT_NOTES.md`](./PRESENTATION_AND_REPORT_NOTES.md) içinde Bilgehan Bilgili Kütüphanesi "Siyah JBL kulaklık" örneğinin adım adım dinamik normalizasyon hesabı hazırlandı.
 
 ---
 
 ## C. Yeni Fikir: Güvenilirlik Skoru ve Şüpheli Kullanıcı İşaretleme (Anti-Abuse)
 
-**Fikir:** Bir kullanıcı sürekli sahte/haksız sahiplik talebi açıyorsa (talep ettiği eşyalarla eşleşme skoru hep düşükse, talepleri sık sık reddediliyorsa) sistem onu **otomatik işaretlesin**.
-
-**Değerlendirme:** Güçlü fikir. Anti-fraud katmanımızın (gizli soru + QR teslim) doğal devamı; "kötü niyetli kullanıcıyı tespit" kısmı raporda ve jüride ayrı bir akademik katkı olarak sunulabilir.
-
-**Dikkat edilecek riskler (tasarım kararları):**
-1. **Yalnızca düşük skor yetmez.** Dürüst kullanıcı da yanlış eşyaya talip olabilir (ör. benzer kulaklık). Asıl güçlü sinyal: **bulan kişi tarafından reddedilme oranı** + gizli soruya yanlış cevap.
-2. **Minimum örnek şartı:** En az 3–5 talep olmadan işaretleme yapılmaz.
-3. **Otomatik ceza değil, kademeli yaptırım:** önce "dikkat" rozeti (yalnızca bulan kişiye görünür) → talep limiti (günde en fazla N talep) → manuel inceleme.
-4. **Şeffaflık ve itiraz:** Kullanıcı neden işaretlendiğini görebilmeli; yanlış işaretlemede yönetici sıfırlayabilmeli (KVKK/adalet).
-5. **Başarılı teslimler puanı yükseltir** (tamamlanan teslim = güven artışı).
-
-**Önerilen tasarım (taslak):**
-- `users` tablosuna: `trust_score` (0–100, varsayılan 100), `flag_status` (`NONE` / `WATCH` / `RESTRICTED`), `claims_total`, `claims_rejected`, `claims_successful`.
-- Hesaplama (örnek formül):
-  `abuse_risk = 0.5 * red_orani + 0.3 * (1 - ort_eslesme_skoru) + 0.2 * yanlis_cevap_orani`
-  (yalnızca `claims_total >= 4` iken).
-- Eşikler: `abuse_risk >= 0.6` → `WATCH`; `>= 0.8` → `RESTRICTED` (talep limiti).
-- Etki alanları: `claim_service.create_claim` (limit kontrolü), `review_claim` / `verify_handover` (skor güncelleme), bulan kişiye talep ekranında "Bu kullanıcının güven rozeti" göstergesi.
-- Testler: ardışık reddedilen talepler → `WATCH`; başarılı teslimler → skor toparlanması; minimum örnek altında işaretleme yok.
-
-- [ ] 🟠 **C1. Tasarım kararlarını netleştir** (eşikler, kademeli yaptırım, görünürlük)
-- [ ] 🟠 **C2. DB alanları ve migration** (`003_user_trust.sql`)
-- [ ] 🟠 **C3. Backend: `trust_service.py`**, `claim_service` entegrasyonu, testler
-- [ ] 🟢 **C4. Mobil: güven rozeti / uyarı göstergesi ve talep limiti mesajı**
-- [ ] 🟢 **C5. Raporda "Anti-Abuse" bölümü ve değerlendirme senaryosu**
-
----
-
-## D. Önerilen Çalışma Sırası (Yarın)
-
-1. GitHub repo oluştur ve ilk push (kullanıcı yapacak) — `.env` dosyaları `.gitignore` ile korunuyor.
-2. **A1** canlı test (Supabase SQL çalıştırma, iPhone) → çıkan hataları düzelt.
-3. **A2** hassas koordinatlar.
-4. **A3** RLS + e-posta gizliliği.
-5. **A4** ilan silme/düzenleme.
-6. **B1** danışmaya bırakma seçeneği.
-7. **C1–C5** güvenilirlik skoru / işaretleme.
-8. **A5** Faz 4: CLIP, V1 vs V2 deneyi, deploy, rapor.
-9. **B2–B3** istatistik ve sunum cilası.
+- [x] 🟠 **C1. Tasarım kararları netleştirildi**
+  - `MIN_CLAIMS_FOR_FLAG = 4`; eşikler: `abuse_risk >= 0.60` → `WATCH` (2 talep/gün), `>= 0.80` → `RESTRICTED` (1 talep/gün), altı `NONE` (5 talep/gün).
+  - Formül: `raw_risk = 0.50 * red_orani + 0.30 * (1 - ort_eslesme_skoru) + 0.20 * yanlis_cevap_orani`, ardından `-0.08 * basarili_teslim`.
+- [x] 🟠 **C2. DB alanları ve migration (`database/003_rls_custody_and_trust.sql`)**
+  - `users`: `trust_score`, `flag_status`, `claims_total`, `claims_rejected`, `claims_successful`.
+- [x] 🟠 **C3. Backend: `trust_service.py`, `claim_service` entegrasyonu ve testler**
+  - `GET /api/v1/auth/trust`, `GET /api/v1/auth/me` zenginleştirme, `create_claim` içinde `HTTP 429` limit kontrolü, `review_claim`/`verify_handover` sonrası otomatik skor güncelleme ve `test_faz4_review_features.py` doğrulamaları.
+- [x] 🟢 **C4. Mobil: güven rozeti / uyarı göstergesi ve talep limiti mesajı**
+  - `profile.tsx` içinde kullanıcı güven puanı, durum rozeti, günlük kota ve gerekçe kartı; `claims/[id].tsx` içinde bulan kişiye özel **Şüpheli Talepçi Uyarısı** kutusu.
+- [x] 🟢 **C5. Raporda "Anti-Abuse" bölümü ve değerlendirme senaryosu**
+  - [`docs/PRESENTATION_AND_REPORT_NOTES.md`](./PRESENTATION_AND_REPORT_NOTES.md) dosyasına eklendi.

@@ -1,4 +1,4 @@
-"""Ilan olusturma, listeleme, detay, durum guncelleme ve fotograf yukleme."""
+"""Ilan olusturma, listeleme, detay, duzenleme, silme, durum guncelleme ve fotograf yukleme."""
 
 from io import BytesIO
 from typing import Any, Literal
@@ -10,25 +10,39 @@ from supabase import Client
 
 from app.core.deps import get_current_user, get_optional_user, require_supabase
 from app.core.taxonomy import CATEGORY_TAXONOMY, COLORS, normalize_code, normalize_turkish
+from app.matching.v2_visual import try_encode_image_bytes
 from app.schemas import (
     ItemCreateRequest,
+    ItemDeleteOut,
     ItemMatchOut,
     ItemOut,
     ItemStatusUpdateRequest,
+    ItemUpdateRequest,
     PhotoUploadResponse,
     UserProfile,
 )
 from app.services.matching_service import (
-    ITEM_SELECT,
+    _is_missing_custody_column_error,
+    encode_legacy_custody_description,
     list_matches_for_item,
     row_to_item_out,
     run_matching_for_item,
+    select_items_safe,
 )
 
 router = APIRouter(prefix="/api/v1/items", tags=["İlanlar"])
 
 STORAGE_BUCKET = "item-photos"
 MAX_UPLOAD_BYTES = 10 * 1024 * 1024  # 10 MB
+_MAX_CACHED_EMBEDDINGS = 128
+_RECENT_PHOTO_EMBEDDINGS: dict[str, list[float]] = {}
+
+
+def _cache_photo_embedding(photo_url: str, embedding: list[float]) -> None:
+    if len(_RECENT_PHOTO_EMBEDDINGS) >= _MAX_CACHED_EMBEDDINGS:
+        oldest_key = next(iter(_RECENT_PHOTO_EMBEDDINGS))
+        _RECENT_PHOTO_EMBEDDINGS.pop(oldest_key, None)
+    _RECENT_PHOTO_EMBEDDINGS[photo_url] = embedding
 
 
 def _ensure_bucket_exists(sb: Client) -> None:
@@ -56,6 +70,33 @@ def _process_image_to_jpeg(raw_bytes: bytes) -> bytes:
             status_code=400,
             detail="Geçersiz görsel dosyası.",
         ) from exc
+
+
+def _validate_category_and_color(
+    main_category: str,
+    sub_category: str | None,
+    color: str | None,
+) -> tuple[str, str | None, str | None]:
+    main_cat = normalize_code(main_category)
+    if main_cat not in CATEGORY_TAXONOMY:
+        raise HTTPException(status_code=422, detail="Geçersiz ana kategori.")
+
+    sub_cat: str | None = None
+    if sub_category:
+        normalized_sub = normalize_code(sub_category)
+        allowed_subs = CATEGORY_TAXONOMY[main_cat]["subcategories"]
+        if normalized_sub not in allowed_subs:
+            raise HTTPException(status_code=422, detail="Geçersiz alt kategori.")
+        sub_cat = normalized_sub
+
+    color_code: str | None = None
+    if color:
+        normalized_color = normalize_code(color)
+        if normalized_color not in COLORS:
+            raise HTTPException(status_code=422, detail="Geçersiz renk seçimi.")
+        color_code = normalized_color
+
+    return main_cat, sub_cat, color_code
 
 
 @router.post("/upload-photo", response_model=PhotoUploadResponse)
@@ -90,7 +131,15 @@ async def upload_item_photo(
             detail=f"Fotoğraf depolama alanına yüklenemedi: {exc}",
         ) from exc
 
-    return PhotoUploadResponse(photo_url=public_url, storage_path=storage_path)
+    embedding = try_encode_image_bytes(jpeg_bytes)
+    if embedding is not None:
+        _cache_photo_embedding(public_url, embedding)
+
+    return PhotoUploadResponse(
+        photo_url=public_url,
+        storage_path=storage_path,
+        embedding_ready=embedding is not None,
+    )
 
 
 @router.post("", status_code=201, response_model=ItemOut)
@@ -99,31 +148,22 @@ def create_item(
     current_user: UserProfile = Depends(get_current_user),
     sb: Client = Depends(require_supabase),
 ) -> ItemOut:
-    main_cat = normalize_code(payload.main_category)
-    if main_cat not in CATEGORY_TAXONOMY:
-        raise HTTPException(status_code=422, detail="Geçersiz ana kategori.")
-
-    sub_cat: str | None = None
-    if payload.sub_category:
-        normalized_sub = normalize_code(payload.sub_category)
-        allowed_subs = CATEGORY_TAXONOMY[main_cat]["subcategories"]
-        if normalized_sub not in allowed_subs:
-            raise HTTPException(status_code=422, detail="Geçersiz alt kategori.")
-        sub_cat = normalized_sub
-
-    color_code: str | None = None
-    if payload.color:
-        normalized_color = normalize_code(payload.color)
-        if normalized_color not in COLORS:
-            raise HTTPException(status_code=422, detail="Geçersiz renk seçimi.")
-        color_code = normalized_color
+    main_cat, sub_cat, color_code = _validate_category_and_color(
+        payload.main_category,
+        payload.sub_category,
+        payload.color,
+    )
 
     verification_question: str | None = None
-    if payload.type == "FOUND" and payload.verification_question:
-        cleaned_question = payload.verification_question.strip()
-        verification_question = cleaned_question or None
+    custody_type = "WITH_FINDER"
+    custody_note: str | None = None
+    if payload.type == "FOUND":
+        if payload.verification_question:
+            verification_question = payload.verification_question.strip() or None
+        custody_type = payload.custody_type
+        custody_note = (payload.custody_note or "").strip() or None
 
-    insert_data: dict[str, Any] = {
+    base_data: dict[str, Any] = {
         "user_id": current_user.id,
         "type": payload.type,
         "status": "ACTIVE",
@@ -139,16 +179,56 @@ def create_item(
         "verification_question": verification_question,
     }
 
-    inserted = sb.table("items").insert(insert_data).execute()
+    insert_data = {
+        **base_data,
+        "custody_type": custody_type,
+        "custody_note": custody_note,
+    }
+    photo_url_val = base_data.get("photo_url")
+    if photo_url_val and photo_url_val in _RECENT_PHOTO_EMBEDDINGS:
+        insert_data["image_embedding"] = _RECENT_PHOTO_EMBEDDINGS[photo_url_val]
+
+    try:
+        inserted = sb.table("items").insert(insert_data).execute()
+    except Exception as exc:
+        if "image_embedding" in insert_data and "image_embedding" in str(exc).lower():
+            insert_data.pop("image_embedding", None)
+            try:
+                inserted = sb.table("items").insert(insert_data).execute()
+            except Exception as inner_exc:
+                if not _is_missing_custody_column_error(inner_exc):
+                    raise
+                legacy_data = {
+                    **base_data,
+                    "description": encode_legacy_custody_description(
+                        base_data["description"],
+                        custody_type,
+                        custody_note,
+                    ),
+                }
+                inserted = sb.table("items").insert(legacy_data).execute()
+        elif not _is_missing_custody_column_error(exc):
+            raise
+        else:
+            legacy_data = {
+                **base_data,
+                "description": encode_legacy_custody_description(
+                    base_data["description"],
+                    custody_type,
+                    custody_note,
+                ),
+            }
+            inserted = sb.table("items").insert(legacy_data).execute()
+
     if not inserted.data:
         raise HTTPException(status_code=500, detail="İlan kaydedilemedi.")
 
     created_id = str(inserted.data[0]["id"])
     run_matching_for_item(sb, created_id)
 
-    fetched = sb.table("items").select(ITEM_SELECT).eq("id", created_id).limit(1).execute()
-    if fetched.data:
-        return row_to_item_out(fetched.data[0])
+    fetched = select_items_safe(sb, [("id", created_id)], limit=1)
+    if fetched:
+        return row_to_item_out(fetched[0])
     return row_to_item_out(inserted.data[0])
 
 
@@ -170,22 +250,26 @@ def list_items(
             detail="Kendi ilanlarınızı görmek için giriş yapmalısınız.",
         )
 
-    query = sb.table("items").select(ITEM_SELECT)
-
+    filters: list[tuple[str, Any]] = []
     if mine and current_user is not None:
-        query = query.eq("user_id", current_user.id)
+        filters.append(("user_id", current_user.id))
     if type is not None:
-        query = query.eq("type", type)
+        filters.append(("type", type))
     if main_category:
-        query = query.eq("main_category", normalize_code(main_category))
+        filters.append(("main_category", normalize_code(main_category)))
     if location_id is not None:
-        query = query.eq("location_id", location_id)
+        filters.append(("location_id", location_id))
     if status != "ALL":
-        query = query.eq("status", status)
+        filters.append(("status", status))
 
     search_limit = min(max(limit * 3, 100), 200) if (q and q.strip()) else limit
-    result = query.order("created_at", desc=True).limit(search_limit).execute()
-    rows = result.data or []
+    rows = select_items_safe(
+        sb,
+        filters,
+        order_col="created_at",
+        order_desc=True,
+        limit=search_limit,
+    )
 
     if q and q.strip():
         needle = normalize_turkish(q)
@@ -214,10 +298,10 @@ def get_item_detail(
     item_id: str,
     sb: Client = Depends(require_supabase),
 ) -> ItemOut:
-    result = sb.table("items").select(ITEM_SELECT).eq("id", item_id).limit(1).execute()
-    if not result.data:
+    rows = select_items_safe(sb, [("id", item_id)], limit=1)
+    if not rows:
         raise HTTPException(status_code=404, detail="İlan bulunamadı.")
-    return row_to_item_out(result.data[0])
+    return row_to_item_out(rows[0])
 
 
 @router.get("/{item_id}/matches", response_model=list[ItemMatchOut])
@@ -237,6 +321,117 @@ def rematch_item(
     del current_user
     run_matching_for_item(sb, item_id)
     return list_matches_for_item(sb, item_id)
+
+
+@router.patch("/{item_id}", response_model=ItemOut)
+def update_item(
+    item_id: str,
+    payload: ItemUpdateRequest,
+    current_user: UserProfile = Depends(get_current_user),
+    sb: Client = Depends(require_supabase),
+) -> ItemOut:
+    existing_rows = select_items_safe(sb, [("id", item_id)], limit=1)
+    if not existing_rows:
+        raise HTTPException(status_code=404, detail="İlan bulunamadı.")
+    existing_row = existing_rows[0]
+    if str(existing_row["user_id"]) != current_user.id:
+        raise HTTPException(
+            status_code=403,
+            detail="Sadece kendi ilanınızı düzenleyebilirsiniz.",
+        )
+
+    fields_set = payload.model_fields_set
+    update_data: dict[str, Any] = {}
+
+    if "title" in fields_set and payload.title is not None:
+        update_data["title"] = payload.title.strip()
+    if "description" in fields_set:
+        update_data["description"] = (payload.description or "").strip() or None
+    if "brand" in fields_set:
+        update_data["brand"] = (payload.brand or "").strip() or None
+    if "location_id" in fields_set:
+        update_data["location_id"] = payload.location_id
+    if "event_date" in fields_set and payload.event_date is not None:
+        update_data["event_date"] = payload.event_date.isoformat()
+    if "photo_url" in fields_set:
+        new_photo_url = (payload.photo_url or "").strip() or None
+        update_data["photo_url"] = new_photo_url
+        if new_photo_url and new_photo_url in _RECENT_PHOTO_EMBEDDINGS:
+            update_data["image_embedding"] = _RECENT_PHOTO_EMBEDDINGS[new_photo_url]
+
+    if {"main_category", "sub_category", "color"} & fields_set:
+        eff_main = payload.main_category if "main_category" in fields_set and payload.main_category else str(existing_row["main_category"])
+        eff_sub = payload.sub_category if "sub_category" in fields_set else existing_row.get("sub_category")
+        eff_color = payload.color if "color" in fields_set else existing_row.get("color")
+        main_cat, sub_cat, color_code = _validate_category_and_color(eff_main, eff_sub, eff_color)
+        update_data["main_category"] = main_cat
+        update_data["sub_category"] = sub_cat
+        update_data["color"] = color_code
+
+    item_type = existing_row.get("type")
+    if item_type == "FOUND":
+        if "verification_question" in fields_set:
+            update_data["verification_question"] = (payload.verification_question or "").strip() or None
+        if "custody_type" in fields_set and payload.custody_type is not None:
+            update_data["custody_type"] = payload.custody_type
+        if "custody_note" in fields_set:
+            update_data["custody_note"] = (payload.custody_note or "").strip() or None
+
+    if update_data:
+        try:
+            sb.table("items").update(update_data).eq("id", item_id).execute()
+        except Exception as exc:
+            if "image_embedding" in update_data and "image_embedding" in str(exc).lower():
+                update_data.pop("image_embedding", None)
+                sb.table("items").update(update_data).eq("id", item_id).execute()
+            elif not _is_missing_custody_column_error(exc):
+                raise
+            else:
+                update_data.pop("image_embedding", None)
+                current_out = row_to_item_out(existing_row)
+                eff_desc = update_data.get("description", current_out.description)
+                eff_custody_type = update_data.pop("custody_type", current_out.custody_type)
+                eff_custody_note = update_data.pop("custody_note", current_out.custody_note)
+                if item_type == "FOUND":
+                    update_data["description"] = encode_legacy_custody_description(
+                        eff_desc,
+                        eff_custody_type,
+                        eff_custody_note,
+                    )
+                sb.table("items").update(update_data).eq("id", item_id).execute()
+
+    if existing_row.get("status") == "ACTIVE":
+        run_matching_for_item(sb, item_id)
+
+    fetched = select_items_safe(sb, [("id", item_id)], limit=1)
+    if not fetched:
+        raise HTTPException(status_code=404, detail="İlan bulunamadı.")
+    return row_to_item_out(fetched[0])
+
+
+@router.delete("/{item_id}", response_model=ItemDeleteOut)
+def delete_item(
+    item_id: str,
+    current_user: UserProfile = Depends(get_current_user),
+    sb: Client = Depends(require_supabase),
+) -> ItemDeleteOut:
+    existing = (
+        sb.table("items")
+        .select("id,user_id")
+        .eq("id", item_id)
+        .limit(1)
+        .execute()
+    )
+    if not existing.data:
+        raise HTTPException(status_code=404, detail="İlan bulunamadı.")
+    if str(existing.data[0]["user_id"]) != current_user.id:
+        raise HTTPException(
+            status_code=403,
+            detail="Sadece kendi ilanınızı silebilirsiniz.",
+        )
+
+    sb.table("items").delete().eq("id", item_id).execute()
+    return ItemDeleteOut(deleted=True, id=item_id)
 
 
 @router.patch("/{item_id}/status", response_model=ItemOut)
@@ -265,7 +460,7 @@ def update_item_status(
     if payload.status == "ACTIVE":
         run_matching_for_item(sb, item_id)
 
-    fetched = sb.table("items").select(ITEM_SELECT).eq("id", item_id).limit(1).execute()
-    if not fetched.data:
+    fetched = select_items_safe(sb, [("id", item_id)], limit=1)
+    if not fetched:
         raise HTTPException(status_code=404, detail="İlan bulunamadı.")
-    return row_to_item_out(fetched.data[0])
+    return row_to_item_out(fetched[0])

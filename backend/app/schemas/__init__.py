@@ -5,6 +5,9 @@ from typing import Literal
 
 from pydantic import BaseModel, EmailStr, Field
 
+CustodyType = Literal["WITH_FINDER", "BUILDING_DESK", "CAMPUS_SECURITY"]
+TrustFlagStatus = Literal["NONE", "WATCH", "RESTRICTED"]
+
 
 class LocationPoint(BaseModel):
     name: str = Field(..., min_length=1, examples=["Bilgehan Bilgili Merkez Kütüphanesi"])
@@ -46,6 +49,15 @@ class MatchPreviewRequest(BaseModel):
     found_item: ItemInput
 
 
+class HybridMatchPreviewRequest(BaseModel):
+    lost_item: ItemInput
+    found_item: ItemInput
+    lost_image_embedding: list[float] | None = None
+    found_image_embedding: list[float] | None = None
+    lost_text_embedding: list[float] | None = None
+    found_text_embedding: list[float] | None = None
+
+
 # ---- Faz 1: Auth, Lokasyon ve Ilan semalari ----
 
 
@@ -60,7 +72,41 @@ class UserProfile(BaseModel):
     full_name: str
     email: str
     is_campus_verified: bool
+    trust_score: int = Field(default=100, ge=0, le=100)
+    flag_status: TrustFlagStatus = "NONE"
     created_at: datetime | str | None = None
+
+
+class PublicOwnerOut(BaseModel):
+    """KVKK uyumlu herkese acik ilan sahibi bilgisi (e-posta gizlenir)."""
+
+    id: str
+    full_name: str
+    is_campus_verified: bool
+
+
+class ClaimPartyOut(BaseModel):
+    """Talep ekraninda gosterilen taraf bilgisi (e-posta gizlenir, guven skoru yalnizca bulan icin anlamli)."""
+
+    id: str
+    full_name: str
+    is_campus_verified: bool
+    trust_score: int = Field(default=100, ge=0, le=100)
+    flag_status: TrustFlagStatus = "NONE"
+    trust_warning: str | None = None
+
+
+class UserTrustOut(BaseModel):
+    user_id: str
+    trust_score: int = Field(..., ge=0, le=100)
+    flag_status: TrustFlagStatus
+    abuse_risk: float = Field(..., ge=0.0, le=1.0)
+    claims_total: int = Field(..., ge=0)
+    claims_rejected: int = Field(..., ge=0)
+    claims_successful: int = Field(..., ge=0)
+    daily_claim_limit: int = Field(..., ge=1)
+    today_claims_count: int = Field(..., ge=0)
+    reason: str
 
 
 class CampusLocationOut(BaseModel):
@@ -83,10 +129,32 @@ class ItemCreateRequest(BaseModel):
     event_date: date
     photo_url: str | None = None
     verification_question: str | None = Field(default=None, max_length=240)
+    custody_type: CustodyType = "WITH_FINDER"
+    custody_note: str | None = Field(default=None, max_length=200)
+
+
+class ItemUpdateRequest(BaseModel):
+    title: str | None = Field(default=None, min_length=3, max_length=140)
+    description: str | None = Field(default=None, max_length=2000)
+    main_category: str | None = None
+    sub_category: str | None = None
+    color: str | None = None
+    brand: str | None = Field(default=None, max_length=80)
+    location_id: int | None = None
+    event_date: date | None = None
+    photo_url: str | None = None
+    verification_question: str | None = Field(default=None, max_length=240)
+    custody_type: CustodyType | None = None
+    custody_note: str | None = Field(default=None, max_length=200)
 
 
 class ItemStatusUpdateRequest(BaseModel):
     status: Literal["ACTIVE", "CLAIMED", "RESOLVED"]
+
+
+class ItemDeleteOut(BaseModel):
+    deleted: bool
+    id: str
 
 
 class ItemOut(BaseModel):
@@ -102,17 +170,20 @@ class ItemOut(BaseModel):
     brand: str | None = None
     location_id: int | None = None
     location: CampusLocationOut | None = None
-    owner: UserProfile | None = None
+    owner: PublicOwnerOut | None = None
     event_date: date
     photo_url: str | None = None
     has_verification_question: bool = False
     verification_question: str | None = None
+    custody_type: CustodyType = "WITH_FINDER"
+    custody_note: str | None = None
     created_at: datetime | str | None = None
 
 
 class PhotoUploadResponse(BaseModel):
     photo_url: str
     storage_path: str
+    embedding_ready: bool = False
 
 
 # ---- Faz 2: Otomatik Eslestirme ve Bildirim semalari ----
@@ -172,8 +243,8 @@ class ClaimOut(BaseModel):
     match_id: str
     claimer_id: str
     finder_id: str
-    claimer: UserProfile | None = None
-    finder: UserProfile | None = None
+    claimer: ClaimPartyOut | None = None
+    finder: ClaimPartyOut | None = None
     lost_item: ItemOut | None = None
     found_item: ItemOut | None = None
     verification_question: str | None = None
@@ -210,10 +281,23 @@ class LocationHotspotOut(BaseModel):
     total_count: int = 0
 
 
+class CategoryStatOut(BaseModel):
+    category_code: str
+    label: str
+    lost_count: int = 0
+    found_count: int = 0
+    resolved_count: int = 0
+    total_count: int = 0
+    share_percent: float = 0.0
+
+
 class CampusStatsOut(BaseModel):
     campus_name: str
     total_active_lost: int = 0
     total_active_found: int = 0
     total_resolved: int = 0
     total_matches: int = 0
+    resolution_rate_percent: float = 0.0
+    avg_resolution_hours: float | None = None
     hotspots: list[LocationHotspotOut] = Field(default_factory=list)
+    top_categories: list[CategoryStatOut] = Field(default_factory=list)

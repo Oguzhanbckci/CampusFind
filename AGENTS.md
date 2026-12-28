@@ -42,9 +42,11 @@ Bu dosya, bu depoda çalışan yapay zeka asistanlarının projeyi tek seferde d
 
 ---
 
-## 5. Mevcut Durum (Son Güncelleme: Faz 3 & Kastamonu Üni. Yapılanması Tamamlandı)
-- ✅ **Temiz klasör hiyerarşisi:** Gereksiz Expo şablon dosyaları silindi, dokümanlar `docs/` altında toplandı, `backend/app/core`, `backend/app/schemas`, `mobile/src/{services,types,components/*}` mimarisi kuruldu.
-- ✅ **Kastamonu Üniversitesi Kuzeykent Yerleşkesi:** 15 gerçek yerleşke binası (otomatik DB senkronizasyonlu), `@kastamonu.edu.tr` rozet kuralı ve `maxBounds` sınır kilitli OpenStreetMap/Leaflet haritası hazır.
-- ✅ **Faz 0–3 Backend + Mobil tamamlandı:** Auth, fotoğraf yükleme (JPEG), ilan CRUD/filtreleme, çift yönlü otomatik V1 eşleştirme, Realtime + 12 sn fallback bildirimler, `MatchCard`, gizli sorulu sahiplik talebi (`claims`), onay sonrası Realtime sohbet (`messages`), `QR / 6 haneli` teslim kapama (`expo-camera` + `react-native-qrcode-svg`) ve `GET /api/v1/stats/hotspots`.
-- 📋 **Sıradaki işler listesi:** `docs/TODO_REVIEW.md` (A1–A5 eksikler, B1–B3 tavsiyeler, C1–C5 güvenilirlik skoru / şüpheli kullanıcı işaretleme). Yeni oturumda önce bu dosyayı oku ve maddeleri sırayla işle.
-- ⏭️ **Sıradaki Adım:** **Faz 4** — CLIP (`ViT-B-32`) + `pgvector` görsel benzerlik (`v2_visual.py`), `evaluation/` altında 40–60 Kastamonu senaryosuyla **V1 vs V2** akademik deney/grafikleri, Hugging Face Spaces deploy ve proje raporu.
+## 5. Mevcut Durum (Son Güncelleme: TODO_REVIEW & Faz 4 Altyapısı Tamamlandı)
+- ✅ **Temiz klasör hiyerarşisi ve OSM koordinatları (A2):** 15 Kuzeykent binası OpenStreetMap/Mapcarta referanslarıyla `002_seed_kastamonu_campus.sql`, `locations.py` (otomatik drift sync) ve `campus.ts` içinde senkronlandı.
+- ✅ **Güvenlik, CRUD ve Emanet (A3, A4, B1, B2):** `003_rls_custody_and_trust.sql` (RLS + emanet + güven alanları), e-posta gizleme (`PublicOwnerOut`/`ClaimPartyOut`), `PATCH`/`DELETE /api/v1/items/{id}`, emanet noktası seçici/rozeti ve kategori bazlı istatistikler tamamlandı.
+- ✅ **Anti-Abuse Güvenilirlik Skoru (C1–C5):** `trust_service.py`, `GET /api/v1/auth/trust`, günlük talep limiti (`429`), profil güven kartı ve bulan kişiye özel uyarı kutusu tamamlandı.
+- ✅ **V2 Hibrit CLIP & Akademik Benchmark (A5):** Lazy-loaded OpenCLIP (`v2_visual.py`), `v2_scorer.py`, `POST /api/v2/match/hybrid`, `evaluation/run_eval.py`, `kastamonu_benchmark_50.json`, `EVALUATION_REPORT.md` ve `v1_vs_v2_chart.svg` üretildi.
+- ✅ **Doğrulama:** Backend `23 passed`, Mobil `npx tsc --noEmit` sıfır hata.
+- ✅ **Canlı Supabase & iPhone Doğrulaması (A1):** Tamamlandı (`003_rls_custody_and_trust.sql` uygulandı, `check_live_supabase.py` tüm kontroller `[OK]`, iPhone Expo Go canlı testleri başarılı).
+- ✅ **Final Teslim Paketi Tamamlandı:** Demo veri betiği (`backend/scripts/seed_kastamonu_demo.py`), otomatik V2 CLIP `image_embedding` → `v2_hybrid_clip` hattı, 0 TL Hugging Face Spaces Docker paketi (`backend/Dockerfile`, `requirements-v2-ai.txt`, `backend/SPACE_README.md`, `docs/HUGGINGFACE_DEPLOY_GUIDE.md`) ve tam metin akademik final raporu (`docs/FINAL_PROJECT_REPORT.md`) hazır.

@@ -120,9 +120,23 @@ BEGIN
 EXCEPTION WHEN duplicate_object THEN NULL;
 END $$;
 
--- 10. Row Level Security (RLS) - Faz 1 Auth baglandiginda etkinlestirilecek
--- Ornek politika notu:
---   ALTER TABLE public.items ENABLE ROW LEVEL SECURITY;
---   ALTER TABLE public.notifications ENABLE ROW LEVEL SECURITY;
---   ALTER TABLE public.messages ENABLE ROW LEVEL SECURITY;
---   Backend (service_role_key) RLS'yi asar; mobil istemci (anon_key) kullanici JWT'si ile calisir.
+-- 10. Supabase API rolleri icin tablo/sequence yetkileri (42501 hatasini onler)
+GRANT USAGE ON SCHEMA public TO anon, authenticated, service_role;
+GRANT ALL ON ALL TABLES IN SCHEMA public TO service_role;
+GRANT ALL ON ALL SEQUENCES IN SCHEMA public TO service_role;
+GRANT ALL ON ALL ROUTINES IN SCHEMA public TO service_role;
+GRANT SELECT ON public.campus_locations, public.items TO anon;
+GRANT SELECT, INSERT, UPDATE, DELETE ON ALL TABLES IN SCHEMA public TO authenticated;
+GRANT USAGE, SELECT ON ALL SEQUENCES IN SCHEMA public TO anon, authenticated;
+
+ALTER DEFAULT PRIVILEGES IN SCHEMA public
+    GRANT ALL ON TABLES TO service_role;
+ALTER DEFAULT PRIVILEGES IN SCHEMA public
+    GRANT ALL ON SEQUENCES TO service_role;
+ALTER DEFAULT PRIVILEGES IN SCHEMA public
+    GRANT SELECT, INSERT, UPDATE, DELETE ON TABLES TO authenticated;
+ALTER DEFAULT PRIVILEGES IN SCHEMA public
+    GRANT USAGE, SELECT ON SEQUENCES TO authenticated;
+
+-- 11. Row Level Security (RLS) - 003_rls_custody_and_trust.sql ile etkinlestirilir
+--   Backend (service_role / secret key) RLS'yi asar; mobil istemci (anon / publishable key) kullanici JWT'si ile calisir.

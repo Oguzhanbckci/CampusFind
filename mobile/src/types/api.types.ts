@@ -1,6 +1,8 @@
 export type ItemType = 'LOST' | 'FOUND';
 export type ItemStatus = 'ACTIVE' | 'CLAIMED' | 'RESOLVED';
 export type ClaimStatus = 'PENDING' | 'APPROVED' | 'REJECTED';
+export type CustodyType = 'WITH_FINDER' | 'BUILDING_DESK' | 'CAMPUS_SECURITY';
+export type TrustFlagStatus = 'NONE' | 'WATCH' | 'RESTRICTED';
 
 export interface LocationPoint {
   name: string;
@@ -21,7 +23,37 @@ export interface UserProfile {
   full_name: string;
   email: string;
   is_campus_verified: boolean;
+  trust_score?: number;
+  flag_status?: TrustFlagStatus;
   created_at?: string | null;
+}
+
+export interface PublicOwner {
+  id: string;
+  full_name: string;
+  is_campus_verified: boolean;
+}
+
+export interface ClaimParty {
+  id: string;
+  full_name: string;
+  is_campus_verified: boolean;
+  trust_score?: number;
+  flag_status?: TrustFlagStatus;
+  trust_warning?: string | null;
+}
+
+export interface UserTrustSummary {
+  user_id: string;
+  trust_score: number;
+  flag_status: TrustFlagStatus;
+  abuse_risk: number;
+  claims_total: number;
+  claims_rejected: number;
+  claims_successful: number;
+  daily_claim_limit: number;
+  today_claims_count: number;
+  reason: string;
 }
 
 export interface ItemInput {
@@ -50,6 +82,23 @@ export interface ItemCreatePayload {
   event_date: string;
   photo_url?: string | null;
   verification_question?: string | null;
+  custody_type?: CustodyType;
+  custody_note?: string | null;
+}
+
+export interface ItemUpdatePayload {
+  title?: string;
+  description?: string | null;
+  main_category?: string;
+  sub_category?: string | null;
+  color?: string | null;
+  brand?: string | null;
+  location_id?: number | null;
+  event_date?: string;
+  photo_url?: string | null;
+  verification_question?: string | null;
+  custody_type?: CustodyType;
+  custody_note?: string | null;
 }
 
 export interface ItemRecord {
@@ -65,11 +114,13 @@ export interface ItemRecord {
   brand?: string | null;
   location_id?: number | null;
   location?: CampusLocation | null;
-  owner?: UserProfile | null;
+  owner?: PublicOwner | null;
   event_date: string;
   photo_url?: string | null;
   has_verification_question: boolean;
   verification_question?: string | null;
+  custody_type?: CustodyType;
+  custody_note?: string | null;
   created_at?: string | null;
 }
 
@@ -94,6 +145,8 @@ export interface HealthResponse {
   campus?: string;
   version: string;
   matching_engine: string;
+  v2_hybrid_ready?: boolean;
+  clip_runtime_available?: boolean;
   supabase_configured: boolean;
 }
 
@@ -146,8 +199,8 @@ export interface ClaimRecord {
   match_id: string;
   claimer_id: string;
   finder_id: string;
-  claimer?: UserProfile | null;
-  finder?: UserProfile | null;
+  claimer?: ClaimParty | null;
+  finder?: ClaimParty | null;
   lost_item?: ItemRecord | null;
   found_item?: ItemRecord | null;
   verification_question?: string | null;
@@ -180,11 +233,24 @@ export interface LocationHotspotRecord {
   total_count: number;
 }
 
+export interface CategoryStatRecord {
+  category_code: string;
+  label: string;
+  lost_count: number;
+  found_count: number;
+  resolved_count: number;
+  total_count: number;
+  share_percent: number;
+}
+
 export interface CampusStatsRecord {
   campus_name: string;
   total_active_lost: number;
   total_active_found: number;
   total_resolved: number;
   total_matches: number;
+  resolution_rate_percent?: number;
+  avg_resolution_hours?: number | null;
   hotspots: LocationHotspotRecord[];
+  top_categories?: CategoryStatRecord[];
 }

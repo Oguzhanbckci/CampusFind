@@ -1,6 +1,11 @@
 # Hugging Face Spaces (Free CPU - 16 GB RAM) ve lokal konteyner icin uyumlu Dockerfile
 FROM python:3.11-slim
 
+# CPU PyTorch (libgomp.so.1) icin gereken sistem kutuphanesini root iken kur
+RUN apt-get update && \
+    apt-get install -y --no-install-recommends libgomp1 && \
+    rm -rf /var/lib/apt/lists/*
+
 # Hugging Face Spaces guvenlik geregi root olmayan kullanici (UID 1000) ister
 RUN useradd -m -u 1000 user
 USER user
@@ -11,13 +16,10 @@ ENV HOME=/home/user \
 
 WORKDIR $HOME/app
 
-COPY --chown=user requirements.txt .
+COPY --chown=user requirements.txt requirements-v2-ai.txt ./
 RUN pip install --no-cache-dir --upgrade pip && \
-    pip install --no-cache-dir -r requirements.txt
-
-# V2 CLIP modeli (Hafta 8) etkinlestirildiginde asagidaki satiri acin:
-# COPY --chown=user requirements-v2-ai.txt .
-# RUN pip install --no-cache-dir -r requirements-v2-ai.txt
+    pip install --no-cache-dir -r requirements.txt && \
+    pip install --no-cache-dir -r requirements-v2-ai.txt
 
 COPY --chown=user app ./app
 

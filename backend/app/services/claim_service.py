@@ -1,4 +1,4 @@
-"""Sahiplik dogrulama talepleri, onayli sohbet ve QR/kod teslim servisi (Faz 3)."""
+"""Sahiplik dogrulama talepleri, onayli sohbet, QR/kod teslim ve Anti-Abuse entegrasyonu (Faz 3-4)."""
 
 import secrets
 from datetime import datetime, timezone
@@ -7,31 +7,75 @@ from typing import Any
 from fastapi import HTTPException
 from supabase import Client
 
+from app.core.config import get_settings
+from app.matching.v1_scorer import score_pair_v1
 from app.schemas import (
     ClaimCreateRequest,
     ClaimOut,
+    ClaimPartyOut,
     MessageOut,
     UserProfile,
 )
-from app.services.matching_service import ITEM_SELECT, row_to_item_out
+from app.services.matching_service import _row_to_item_input, row_to_item_out, select_items_safe
+from app.services.trust_service import (
+    build_claimer_warning,
+    compute_user_trust,
+    enforce_claim_rate_limit,
+)
 
 
-def _fetch_user_profile(sb: Client, user_id: str) -> UserProfile | None:
+def _fetch_party(
+    sb: Client,
+    user_id: str,
+    *,
+    include_trust_warning: bool = False,
+) -> ClaimPartyOut | None:
     res = (
         sb.table("users")
-        .select("id,full_name,email,is_campus_verified,created_at")
+        .select("id,full_name,is_campus_verified")
         .eq("id", user_id)
         .limit(1)
         .execute()
     )
     if not res.data:
         return None
-    return UserProfile.model_validate(res.data[0])
+    row = res.data[0]
+    trust_score = 100
+    flag_status = "NONE"
+    warning: str | None = None
+
+    if include_trust_warning:
+        trust = compute_user_trust(sb, user_id, persist=False)
+        trust_score = trust.trust_score
+        flag_status = trust.flag_status
+        warning = build_claimer_warning(trust)
+
+    return ClaimPartyOut(
+        id=str(row["id"]),
+        full_name=str(row.get("full_name") or "Kullanıcı"),
+        is_campus_verified=bool(row.get("is_campus_verified", False)),
+        trust_score=trust_score,
+        flag_status=flag_status,  # type: ignore[arg-type]
+        trust_warning=warning,
+    )
+
+
+def _fetch_user_name(sb: Client, user_id: str) -> str:
+    res = (
+        sb.table("users")
+        .select("id,full_name")
+        .eq("id", user_id)
+        .limit(1)
+        .execute()
+    )
+    if not res.data:
+        return "Kullanıcı"
+    return str(res.data[0].get("full_name") or "Kullanıcı")
 
 
 def _fetch_item_row(sb: Client, item_id: str) -> dict[str, Any] | None:
-    res = sb.table("items").select(ITEM_SELECT).eq("id", item_id).limit(1).execute()
-    return res.data[0] if res.data else None
+    rows = select_items_safe(sb, [("id", item_id)], limit=1)
+    return rows[0] if rows else None
 
 
 def _fetch_match_row(sb: Client, match_id: str) -> dict[str, Any] | None:
@@ -64,7 +108,7 @@ def _send_event_notification(
 
 
 def hydrate_claim(sb: Client, claim_row: dict[str, Any], viewer_id: str) -> ClaimOut:
-    """Hydrate claim row with items/users and mask handover_code from finder until resolved."""
+    """Hydrate claim row with KVKK-safe parties and finder-only trust warning."""
     match_row = _fetch_match_row(sb, str(claim_row["match_id"]))
     lost_row = _fetch_item_row(sb, str(match_row["lost_item_id"])) if match_row else None
     found_row = _fetch_item_row(sb, str(match_row["found_item_id"])) if match_row else None
@@ -83,13 +127,16 @@ def hydrate_claim(sb: Client, claim_row: dict[str, Any], viewer_id: str) -> Clai
         (found_row.get("verification_question") or "").strip() or None if found_row else None
     )
 
+    # Guven uyarisi bulan kisiye veya talep sahibinin kendi profilinde gorunur
+    show_trust = viewer_id == finder_id or viewer_id == claimer_id
+
     return ClaimOut(
         id=str(claim_row["id"]),
         match_id=str(claim_row["match_id"]),
         claimer_id=claimer_id,
         finder_id=finder_id,
-        claimer=_fetch_user_profile(sb, claimer_id),
-        finder=_fetch_user_profile(sb, finder_id) if finder_id else None,
+        claimer=_fetch_party(sb, claimer_id, include_trust_warning=show_trust),
+        finder=_fetch_party(sb, finder_id, include_trust_warning=False) if finder_id else None,
         lost_item=row_to_item_out(lost_row) if lost_row else None,
         found_item=row_to_item_out(found_row) if found_row else None,
         verification_question=verification_question,
@@ -131,6 +178,7 @@ def _resolve_or_create_match_for_found_item(
     current_user: UserProfile,
     found_item_id: str,
 ) -> tuple[dict[str, Any], dict[str, Any]]:
+    settings = get_settings()
     found_row = _fetch_item_row(sb, found_item_id)
     if not found_row:
         raise HTTPException(status_code=404, detail="Bulundu ilanı bulunamadı.")
@@ -149,21 +197,37 @@ def _resolve_or_create_match_for_found_item(
         if lost_row and str(lost_row["user_id"]) == current_user.id:
             return m, found_row
 
-    # 2. Kullanicinin ayni ana kategoride aktif LOST ilani varsa onunla bagla
-    user_lost = (
-        sb.table("items")
-        .select("id")
-        .eq("user_id", current_user.id)
-        .eq("type", "LOST")
-        .eq("status", "ACTIVE")
-        .eq("main_category", found_row["main_category"])
-        .limit(1)
-        .execute()
+    # 2. Kullanicinin ayni ana kategoride aktif LOST ilani varsa onunla gercek V1 skorla bagla
+    user_lost_rows = select_items_safe(
+        sb,
+        [
+            ("user_id", current_user.id),
+            ("type", "LOST"),
+            ("status", "ACTIVE"),
+            ("main_category", found_row["main_category"]),
+        ],
+        limit=1,
     )
-    if user_lost.data:
-        lost_id = str(user_lost.data[0]["id"])
+    computed_score = 0.45
+    computed_confidence = 0.50
+    computed_breakdown: dict[str, Any] = {}
+    algo_version = "direct_claim"
+
+    if user_lost_rows:
+        lost_row = user_lost_rows[0]
+        lost_id = str(lost_row["id"])
+        scored = score_pair_v1(
+            lost_item=_row_to_item_input(lost_row),
+            found_item=_row_to_item_input(found_row),
+            notify_threshold=settings.match_notify_threshold,
+            candidate_threshold=settings.match_candidate_threshold,
+        )
+        computed_score = scored.total_score
+        computed_confidence = scored.confidence_ratio
+        computed_breakdown = {k: v.model_dump() for k, v in scored.breakdown.items()}
+        algo_version = scored.algorithm_version
     else:
-        # 3. Yoksa dogrudan talep amacli hafif bir kayip kaydi olustur
+        # 3. Yoksa dogrudan talep amacli hafif kayit ac ve dusuk baslangic skoru (0.45) ata
         inserted_lost = (
             sb.table("items")
             .insert(
@@ -202,10 +266,10 @@ def _resolve_or_create_match_for_found_item(
             {
                 "lost_item_id": lost_id,
                 "found_item_id": found_item_id,
-                "total_score": 0.75,
-                "confidence_ratio": 0.80,
-                "score_breakdown": {},
-                "algorithm_version": "direct_claim",
+                "total_score": computed_score,
+                "confidence_ratio": computed_confidence,
+                "score_breakdown": computed_breakdown,
+                "algorithm_version": algo_version,
                 "status": "PENDING",
             }
         )
@@ -220,6 +284,9 @@ def create_claim(sb: Client, current_user: UserProfile, payload: ClaimCreateRequ
             status_code=422,
             detail="match_id veya found_item_id alanlarından biri zorunludur.",
         )
+
+    # Anti-Abuse gunluk talep limiti kontrolu (NONE: 5, WATCH: 2, RESTRICTED: 1)
+    enforce_claim_rate_limit(sb, current_user.id)
 
     if payload.match_id:
         match_row = _fetch_match_row(sb, payload.match_id)
@@ -272,6 +339,7 @@ def create_claim(sb: Client, current_user: UserProfile, payload: ClaimCreateRequ
         .execute()
     )
     claim_row = inserted.data[0]
+    compute_user_trust(sb, current_user.id, persist=True)
 
     finder_id = str(found_row["user_id"])
     _send_event_notification(
@@ -359,6 +427,7 @@ def review_claim(
             body=f"“{found_row['title']}” ilanı için gönderdiğiniz yanıt onaylanmadı.",
         )
 
+    compute_user_trust(sb, claimer_id, persist=True)
     return hydrate_claim(sb, claim_row, current_user.id)
 
 
@@ -384,8 +453,7 @@ def list_messages(sb: Client, current_user: UserProfile, claim_id: str) -> list[
     for row in msgs_res.data or []:
         sender_id = str(row["sender_id"])
         if sender_id not in name_cache:
-            profile = _fetch_user_profile(sb, sender_id)
-            name_cache[sender_id] = profile.full_name if profile else "Kullanıcı"
+            name_cache[sender_id] = _fetch_user_name(sb, sender_id)
         messages.append(
             MessageOut(
                 id=str(row["id"]),
@@ -478,6 +546,7 @@ def verify_handover(
 
     claim_row["resolved_at"] = now_iso
     claimer_id = str(claim_row["claimer_id"])
+    compute_user_trust(sb, claimer_id, persist=True)
     _send_event_notification(
         sb=sb,
         user_id=claimer_id,

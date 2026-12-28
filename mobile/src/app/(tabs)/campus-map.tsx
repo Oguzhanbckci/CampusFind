@@ -99,6 +99,7 @@ export default function CampusMapScreen() {
 
   const selectedLocation = locations.find((l) => l.id === selectedLocationId) ?? null;
   const topHotspots = (stats?.hotspots ?? []).slice(0, 5);
+  const topCategories = stats?.top_categories ?? [];
 
   return (
     <SafeAreaView style={[styles.safeArea, { backgroundColor: palette.bg }]} edges={['top']}>
@@ -119,10 +120,14 @@ export default function CampusMapScreen() {
 
         <View style={styles.statsRow}>
           {[
-            { label: 'Aktif Kayıp', val: stats?.total_active_lost ?? 0, color: '#EF4444' },
-            { label: 'Aktif Bulundu', val: stats?.total_active_found ?? 0, color: '#10B981' },
-            { label: 'Eşleşme', val: stats?.total_matches ?? 0, color: '#3B82F6' },
-            { label: 'Teslim', val: stats?.total_resolved ?? 0, color: '#8B5CF6' },
+            { label: 'Aktif Kayıp', val: String(stats?.total_active_lost ?? 0), color: '#EF4444' },
+            { label: 'Aktif Bulundu', val: String(stats?.total_active_found ?? 0), color: '#10B981' },
+            { label: 'Teslim Oranı', val: `%${stats?.resolution_rate_percent ?? 0}`, color: '#3B82F6' },
+            {
+              label: 'Ort. Süre',
+              val: stats?.avg_resolution_hours != null ? `${stats.avg_resolution_hours}sa` : '—',
+              color: '#8B5CF6',
+            },
           ].map((s) => (
             <View
               key={s.label}
@@ -258,6 +263,38 @@ export default function CampusMapScreen() {
             ))
           )}
         </View>
+
+        {topCategories.length > 0 && (
+          <View
+            style={[
+              styles.card,
+              { backgroundColor: palette.card, borderColor: palette.border },
+            ]}>
+            <Text style={[styles.sectionTitle, { color: palette.text }]}>
+              Kategori Bazlı Dağılım
+            </Text>
+            {topCategories.map((cat) => (
+              <View key={cat.category_code} style={{ gap: 4 }}>
+                <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' }}>
+                  <Text style={[styles.hotspotName, { color: palette.text }]}>{cat.label}</Text>
+                  <Text style={[styles.hotspotMeta, { color: palette.muted }]}>
+                    {cat.total_count} ilan · %{cat.share_percent}
+                  </Text>
+                </View>
+                <View style={{ height: 8, borderRadius: 999, backgroundColor: palette.chipBg, overflow: 'hidden' }}>
+                  <View
+                    style={{
+                      height: '100%',
+                      borderRadius: 999,
+                      backgroundColor: palette.primary,
+                      width: `${Math.max(4, Math.min(100, cat.share_percent))}%`,
+                    }}
+                  />
+                </View>
+              </View>
+            ))}
+          </View>
+        )}
       </ScrollView>
     </SafeAreaView>
   );

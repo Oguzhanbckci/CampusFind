@@ -4,6 +4,8 @@ import { useLocalSearchParams, useRouter } from 'expo-router';
 import { useCallback, useEffect, useState } from 'react';
 import {
   ActivityIndicator,
+  Alert,
+  Modal,
   Pressable,
   ScrollView,
   StyleSheet,
@@ -14,17 +16,20 @@ import {
 } from 'react-native';
 
 import { MatchCard } from '@/components/matching/MatchCard';
+import { CUSTODY_LABELS } from '@/constants/campus';
 import { CATEGORY_TAXONOMY, COLORS } from '@/constants/taxonomy';
 import { useAuth } from '@/context/AuthContext';
 import { useNotifications } from '@/context/NotificationsContext';
 import {
   createClaim,
+  deleteItem,
   fetchItemById,
   fetchItemMatches,
   rematchItem,
+  updateItem,
   updateItemStatus,
 } from '@/services/api';
-import type { ItemMatchRecord, ItemRecord } from '@/types/api.types';
+import type { CustodyType, ItemMatchRecord, ItemRecord } from '@/types/api.types';
 
 export default function ItemDetailScreen() {
   const isDark = useColorScheme() === 'dark';
@@ -42,6 +47,14 @@ export default function ItemDetailScreen() {
   const [updating, setUpdating] = useState(false);
   const [claimAnswer, setClaimAnswer] = useState('');
   const [submittingClaim, setSubmittingClaim] = useState(false);
+  const [editOpen, setEditOpen] = useState(false);
+  const [editTitle, setEditTitle] = useState('');
+  const [editDesc, setEditDesc] = useState('');
+  const [editBrand, setEditBrand] = useState('');
+  const [editCustodyType, setEditCustodyType] = useState<CustodyType>('WITH_FINDER');
+  const [editCustodyNote, setEditCustodyNote] = useState('');
+  const [savingEdit, setSavingEdit] = useState(false);
+  const [deleting, setDeleting] = useState(false);
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
 
   const palette = isDark
@@ -199,6 +212,68 @@ export default function ItemDetailScreen() {
     }
   }
 
+  function openEditModal() {
+    if (!item) return;
+    setEditTitle(item.title);
+    setEditDesc(item.description ?? '');
+    setEditBrand(item.brand ?? '');
+    setEditCustodyType(item.custody_type ?? 'WITH_FINDER');
+    setEditCustodyNote(item.custody_note ?? '');
+    setEditOpen(true);
+  }
+
+  async function handleSaveEdit() {
+    if (!item || !session?.access_token) return;
+    if (editTitle.trim().length < 3) {
+      Alert.alert('Hata', 'Başlık en az 3 karakter olmalıdır.');
+      return;
+    }
+    setSavingEdit(true);
+    setErrorMessage(null);
+    try {
+      const updated = await updateItem(session.access_token, item.id, {
+        title: editTitle.trim(),
+        description: editDesc.trim() || null,
+        brand: editBrand.trim() || null,
+        custody_type: item.type === 'FOUND' ? editCustodyType : undefined,
+        custody_note: item.type === 'FOUND' ? editCustodyNote.trim() || null : undefined,
+      });
+      setItem(updated);
+      setEditOpen(false);
+      await loadMatches(item.id);
+    } catch (err) {
+      setErrorMessage(err instanceof Error ? err.message : 'İlan güncellenemedi.');
+    } finally {
+      setSavingEdit(false);
+    }
+  }
+
+  function handleConfirmDelete() {
+    if (!item || !session?.access_token) return;
+    Alert.alert(
+      'İlanı Sil',
+      'Bu ilanı ve bağlı eşleşme kayıtlarını kalıcı olarak silmek istediğine emin misin?',
+      [
+        { text: 'Vazgeç', style: 'cancel' },
+        {
+          text: 'Sil',
+          style: 'destructive',
+          onPress: () => {
+            setDeleting(true);
+            deleteItem(session.access_token, item.id)
+              .then(() => {
+                router.replace('/');
+              })
+              .catch((err) => {
+                setErrorMessage(err instanceof Error ? err.message : 'İlan silinemedi.');
+              })
+              .finally(() => setDeleting(false));
+          },
+        },
+      ]
+    );
+  }
+
   if (loading) {
     return (
       <View style={[styles.center, { backgroundColor: palette.bg }]}>
@@ -271,6 +346,18 @@ export default function ItemDetailScreen() {
           <DetailRow label="Marka" value={item.brand ?? 'Belirtilmedi'} text={palette.text} muted={palette.muted} />
           <DetailRow label="Kuzeykent Binası" value={item.location?.name ?? 'Belirtilmedi'} text={palette.text} muted={palette.muted} />
           <DetailRow label="Olay Tarihi" value={item.event_date} text={palette.text} muted={palette.muted} />
+          {!isLost && (
+            <DetailRow
+              label="Teslim / Emanet"
+              value={
+                item.custody_note
+                  ? `${CUSTODY_LABELS[item.custody_type ?? 'WITH_FINDER']} (${item.custody_note})`
+                  : CUSTODY_LABELS[item.custody_type ?? 'WITH_FINDER']
+              }
+              text={palette.text}
+              muted={palette.muted}
+            />
+          )}
           <DetailRow
             label="İlan Sahibi"
             value={
@@ -385,22 +472,119 @@ export default function ItemDetailScreen() {
       )}
 
       {isOwner && (
-        <Pressable
-          onPress={() => void handleToggleStatus()}
-          disabled={updating}
-          style={[
-            styles.ownerButton,
-            { backgroundColor: item.status === 'RESOLVED' ? palette.primary : '#059669', opacity: updating ? 0.7 : 1 },
-          ]}>
-          {updating ? (
-            <ActivityIndicator color="#FFFFFF" />
-          ) : (
-            <Text style={styles.ownerButtonText}>
-              {item.status === 'RESOLVED' ? 'İlanı Tekrar Aktif Yap' : 'Teslim Edildi / Çözüldü İşaretle'}
-            </Text>
-          )}
-        </Pressable>
+        <View style={{ gap: 10 }}>
+          <Pressable
+            onPress={() => void handleToggleStatus()}
+            disabled={updating}
+            style={[
+              styles.ownerButton,
+              { backgroundColor: item.status === 'RESOLVED' ? palette.primary : '#059669', opacity: updating ? 0.7 : 1 },
+            ]}>
+            {updating ? (
+              <ActivityIndicator color="#FFFFFF" />
+            ) : (
+              <Text style={styles.ownerButtonText}>
+                {item.status === 'RESOLVED' ? 'İlanı Tekrar Aktif Yap' : 'Teslim Edildi / Çözüldü İşaretle'}
+              </Text>
+            )}
+          </Pressable>
+
+          <View style={{ flexDirection: 'row', gap: 10 }}>
+            <Pressable
+              onPress={openEditModal}
+              style={[styles.ownerButton, { flex: 1, backgroundColor: palette.primary }]}>
+              <Text style={styles.ownerButtonText}>İlanı Düzenle</Text>
+            </Pressable>
+            <Pressable
+              onPress={handleConfirmDelete}
+              disabled={deleting}
+              style={[styles.ownerButton, { flex: 1, backgroundColor: '#DC2626', opacity: deleting ? 0.7 : 1 }]}>
+              {deleting ? (
+                <ActivityIndicator color="#FFFFFF" />
+              ) : (
+                <Text style={styles.ownerButtonText}>İlanı Sil</Text>
+              )}
+            </Pressable>
+          </View>
+        </View>
       )}
+
+      <Modal visible={editOpen} animationType="slide" transparent onRequestClose={() => setEditOpen(false)}>
+        <View style={{ flex: 1, backgroundColor: 'rgba(15,23,42,0.55)', justifyContent: 'center', padding: 16 }}>
+          <View style={[styles.card, { backgroundColor: palette.card, borderColor: palette.border }]}>
+            <Text style={[styles.sectionTitle, { color: palette.text }]}>İlanı Düzenle</Text>
+            <TextInput
+              value={editTitle}
+              onChangeText={setEditTitle}
+              placeholder="Başlık"
+              placeholderTextColor={palette.muted}
+              style={[styles.input, { backgroundColor: palette.inputBg, borderColor: palette.border, color: palette.text }]}
+            />
+            <TextInput
+              value={editDesc}
+              onChangeText={setEditDesc}
+              multiline
+              numberOfLines={3}
+              placeholder="Açıklama"
+              placeholderTextColor={palette.muted}
+              style={[styles.input, { minHeight: 72, textAlignVertical: 'top', backgroundColor: palette.inputBg, borderColor: palette.border, color: palette.text }]}
+            />
+            <TextInput
+              value={editBrand}
+              onChangeText={setEditBrand}
+              placeholder="Marka"
+              placeholderTextColor={palette.muted}
+              style={[styles.input, { backgroundColor: palette.inputBg, borderColor: palette.border, color: palette.text }]}
+            />
+            {item.type === 'FOUND' && (
+              <>
+                <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 6 }}>
+                  {(['WITH_FINDER', 'BUILDING_DESK', 'CAMPUS_SECURITY'] as CustodyType[]).map((ct) => {
+                    const active = editCustodyType === ct;
+                    return (
+                      <Pressable
+                        key={ct}
+                        onPress={() => setEditCustodyType(ct)}
+                        style={{
+                          paddingHorizontal: 10,
+                          paddingVertical: 6,
+                          borderRadius: 999,
+                          backgroundColor: active ? palette.primary : palette.neutralBg,
+                        }}>
+                        <Text style={{ fontSize: 11, fontWeight: '700', color: active ? '#FFFFFF' : palette.text }}>
+                          {CUSTODY_LABELS[ct]}
+                        </Text>
+                      </Pressable>
+                    );
+                  })}
+                </View>
+                {editCustodyType !== 'WITH_FINDER' && (
+                  <TextInput
+                    value={editCustodyNote}
+                    onChangeText={setEditCustodyNote}
+                    placeholder="Emanet notu (ör. Danışma görevlisi)"
+                    placeholderTextColor={palette.muted}
+                    style={[styles.input, { backgroundColor: palette.inputBg, borderColor: palette.border, color: palette.text }]}
+                  />
+                )}
+              </>
+            )}
+            <View style={{ flexDirection: 'row', gap: 10, marginTop: 4 }}>
+              <Pressable
+                onPress={() => setEditOpen(false)}
+                style={[styles.ownerButton, { flex: 1, backgroundColor: palette.neutralBg }]}>
+                <Text style={[styles.ownerButtonText, { color: palette.text }]}>İptal</Text>
+              </Pressable>
+              <Pressable
+                onPress={() => void handleSaveEdit()}
+                disabled={savingEdit}
+                style={[styles.ownerButton, { flex: 1, backgroundColor: '#059669' }]}>
+                {savingEdit ? <ActivityIndicator color="#FFFFFF" /> : <Text style={styles.ownerButtonText}>Kaydet</Text>}
+              </Pressable>
+            </View>
+          </View>
+        </View>
+      </Modal>
     </ScrollView>
   );
 }

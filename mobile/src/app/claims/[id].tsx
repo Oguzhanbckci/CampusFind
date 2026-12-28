@@ -246,6 +246,41 @@ export default function ClaimDetailScreen() {
           Talep Eden: {claim.claimer?.full_name ?? 'Öğrenci'} · Bulan: {claim.finder?.full_name ?? 'Öğrenci'}
         </Text>
 
+        {isFinder && claim.claimer?.trust_warning && (
+          <View
+            style={[
+              styles.subBox,
+              {
+                backgroundColor:
+                  claim.claimer.flag_status === 'RESTRICTED' ? palette.badBg : palette.warnBg,
+                borderWidth: 1,
+                borderColor:
+                  claim.claimer.flag_status === 'RESTRICTED' ? palette.badText : palette.warnText,
+              },
+            ]}>
+            <Text
+              style={[
+                styles.label,
+                {
+                  color:
+                    claim.claimer.flag_status === 'RESTRICTED' ? palette.badText : palette.warnText,
+                },
+              ]}>
+              Şüpheli Talepçi Uyarısı (Anti-Abuse)
+            </Text>
+            <Text
+              style={[
+                styles.bodyText,
+                {
+                  color:
+                    claim.claimer.flag_status === 'RESTRICTED' ? palette.badText : palette.warnText,
+                },
+              ]}>
+              {claim.claimer.trust_warning}
+            </Text>
+          </View>
+        )}
+
         {claim.verification_question && (
           <View style={[styles.subBox, { backgroundColor: palette.inputBg }]}>
             <Text style={[styles.label, { color: palette.muted }]}>Gizli Doğrulama Sorusu</Text>

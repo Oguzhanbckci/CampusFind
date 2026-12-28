@@ -12,10 +12,12 @@ import type {
   ItemMatchRecord,
   ItemRecord,
   ItemStatus,
+  ItemUpdatePayload,
   MatchResult,
   NotificationRecord,
   PhotoAssetInput,
   UserProfile,
+  UserTrustSummary,
 } from '@/types/api.types';
 
 const rawApiUrl = process.env.EXPO_PUBLIC_API_URL?.trim() ?? 'http://localhost:8000';
@@ -107,6 +109,17 @@ export async function fetchMe(accessToken: string): Promise<UserProfile> {
     throw new Error(await parseErrorMessage(response, 'Kullanıcı bilgisi alınamadı'));
   }
   return (await response.json()) as UserProfile;
+}
+
+export async function fetchMyTrust(accessToken: string): Promise<UserTrustSummary> {
+  const response = await fetch(`${API_BASE_URL}/api/v1/auth/trust`, {
+    method: 'GET',
+    headers: authHeaders(accessToken),
+  });
+  if (!response.ok) {
+    throw new Error(await parseErrorMessage(response, 'Güven puanı bilgisi alınamadı'));
+  }
+  return (await response.json()) as UserTrustSummary;
 }
 
 // ---- Lokasyon & Istatistikler ----
@@ -214,6 +227,36 @@ export async function fetchItemById(itemId: string): Promise<ItemRecord> {
     throw new Error(await parseErrorMessage(response, 'İlan detayı alınamadı'));
   }
   return (await response.json()) as ItemRecord;
+}
+
+export async function updateItem(
+  accessToken: string,
+  itemId: string,
+  payload: ItemUpdatePayload
+): Promise<ItemRecord> {
+  const response = await fetch(`${API_BASE_URL}/api/v1/items/${encodeURIComponent(itemId)}`, {
+    method: 'PATCH',
+    headers: { ...authHeaders(accessToken), 'Content-Type': 'application/json' },
+    body: JSON.stringify(payload),
+  });
+  if (!response.ok) {
+    throw new Error(await parseErrorMessage(response, 'İlan güncellenemedi'));
+  }
+  return (await response.json()) as ItemRecord;
+}
+
+export async function deleteItem(
+  accessToken: string,
+  itemId: string
+): Promise<{ deleted: boolean; id: string }> {
+  const response = await fetch(`${API_BASE_URL}/api/v1/items/${encodeURIComponent(itemId)}`, {
+    method: 'DELETE',
+    headers: authHeaders(accessToken),
+  });
+  if (!response.ok) {
+    throw new Error(await parseErrorMessage(response, 'İlan silinemedi'));
+  }
+  return (await response.json()) as { deleted: boolean; id: string };
 }
 
 export async function updateItemStatus(

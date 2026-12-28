@@ -2,6 +2,7 @@ import { Ionicons } from '@expo/vector-icons';
 import { Image } from 'expo-image';
 import { Pressable, StyleSheet, Text, View, useColorScheme } from 'react-native';
 
+import { CUSTODY_BADGE_SHORT } from '@/constants/campus';
 import { CATEGORY_TAXONOMY, COLORS } from '@/constants/taxonomy';
 import type { ItemRecord } from '@/types/api.types';
 
@@ -114,6 +115,14 @@ export function ItemCard({ item, onPress }: ItemCardProps) {
             <View style={[styles.badge, { backgroundColor: palette.lockBg }]}>
               <Text style={[styles.badgeText, { color: palette.lockText }]}>
                 Doğrulama Sorulu
+              </Text>
+            </View>
+          )}
+
+          {!isLost && item.custody_type && item.custody_type !== 'WITH_FINDER' && (
+            <View style={[styles.badge, { backgroundColor: isDark ? '#0C4A6E' : '#E0F2FE' }]}>
+              <Text style={[styles.badgeText, { color: isDark ? '#7DD3FC' : '#0369A1' }]}>
+                {CUSTODY_BADGE_SHORT[item.custody_type]}
               </Text>
             </View>
           )}

@@ -49,6 +49,10 @@ class _FakeTableQuery:
         self.payload = data
         return self
 
+    def delete(self) -> "_FakeTableQuery":
+        self.action = "delete"
+        return self
+
     def eq(self, col: str, val: object) -> "_FakeTableQuery":
         self.filters.append((col, val))
         return self
@@ -129,6 +133,17 @@ class _FakeTableQuery:
                     row.update(deepcopy(self.payload))  # type: ignore[arg-type]
                     updated.append(deepcopy(row))
             return _FakeResult(updated)
+
+        if self.action == "delete":
+            removed: list[dict] = []
+            remaining: list[dict] = []
+            for row in rows:
+                if self._matches(row):
+                    removed.append(deepcopy(row))
+                else:
+                    remaining.append(row)
+            self.db.tables[self.table_name] = remaining
+            return _FakeResult(removed)
 
         matched = [row for row in rows if self._matches(row)]
         if self.order_col:
@@ -346,8 +361,8 @@ def test_items_crud_filters_and_owner_status_guard() -> None:
             "id": 2,
             "name": "Bilgehan Bilgili Merkez Kütüphanesi",
             "zone_code": "KUTUP",
-            "latitude": 41.42465,
-            "longitude": 33.77045,
+            "latitude": 41.43591,
+            "longitude": 33.76432,
         }
     )
 
@@ -415,6 +430,8 @@ def test_items_crud_filters_and_owner_status_guard() -> None:
     detail = client.get(f"/api/v1/items/{found_item['id']}")
     assert detail.status_code == 200
     assert detail.json()["location"]["name"] == "Bilgehan Bilgili Merkez Kütüphanesi"
+    assert "email" not in detail.json()["owner"]
+    assert detail.json()["owner"]["is_campus_verified"] is True
 
     forbidden = client.patch(
         f"/api/v1/items/{lost_item['id']}/status",

@@ -105,8 +105,8 @@ function buildLeafletHtml(
     const bounds = L.latLngBounds(DATA.bounds[0], DATA.bounds[1]);
     const map = L.map('map', {
       center: DATA.center,
-      zoom: 16,
-      minZoom: 15,
+      zoom: 15,
+      minZoom: 14,
       maxZoom: 19,
       maxBounds: bounds,
       maxBoundsViscosity: 1.0,

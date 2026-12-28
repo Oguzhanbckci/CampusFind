@@ -20,7 +20,7 @@ Tamamlanan adımlar `[x]` ile işaretlenir. Kapsam şişmesini önlemek için **
 - [x] Backend CRUD ve Auth/Lokasyon uç noktaları (`POST /api/v1/auth/register`, `GET /api/v1/auth/me`, `GET /api/v1/locations`, `POST /api/v1/items/upload-photo`, `POST /api/v1/items`, `GET /api/v1/items`, `GET /api/v1/items/{id}`, `PATCH /api/v1/items/{id}/status`)
 - [x] Adım adım İlan Oluştur ekranı + `expo-image-picker` ile fotoğraf çekip backend üzerinden Storage'a yükleme
 - [x] Ana Akış (Keşfet): Kayıp / Bulundu sekmeleri, arama, kategori ve bina filtreleri, İlan Detay ve Hesabım (Benim İlanlarım) ekranları
-- [ ] *(İsteğe bağlı)* Kendi üniversitenin gerçek bina listesi ve koordinatlarıyla `campus_locations` güncellemek
+- [x] *(İsteğe bağlı)* Kendi üniversitenin gerçek bina listesi ve koordinatlarıyla `campus_locations` güncellemek
 
 ## Faz 2: Otomatik Eşleştirme ve Akıllı Bildirim (Hafta 4–5) — 🎯 MVP / ARA SUNUM
 - [x] İlan eklendiğinde backend'de çift yönlü otomatik aday taraması (`LOST ↔ FOUND`) ve idempotent `POST /api/v1/items/{id}/rematch`
@@ -40,13 +40,15 @@ Tamamlanan adımlar `[x]` ile işaretlenir. Kapsam şişmesini önlemek için **
 - [ ] **Canlı Test:** iPhone Expo Go + Android Emülatör üzerinde Harita, Doğrulama, Sohbet ve QR teslim akışını uçtan uca doğrula
 
 ## Faz 4: V2 Yapay Zeka (CLIP + `pgvector`), Değerlendirme ve Teslim (Hafta 8–10)
-- [ ] `backend/requirements-v2-ai.txt` ile CLIP (`ViT-B-32`) modülünün `v2_visual.py` içinde etkinleştirilmesi
-- [ ] Fotoğraf yüklenince 512-boyutlu embedding çıkarıp `items.image_embedding` alanına yazma
-- [ ] Foto↔Foto ve Foto↔Metin kosinüs benzerliğini hibrit V2 skora dahil etme (`algorithm_version = 'v2_hybrid'`)
-- [ ] `evaluation/` altında 40–60 gerçekçi kampüs ilanı senaryosu oluşturma
-- [ ] **V1 vs V2** Top-1, Top-3, Precision/Recall/F1 karşılaştırma deneyini çalıştırıp grafik üretme
-- [ ] FastAPI backend'i **Hugging Face Spaces (Free CPU, 16 GB RAM)** üzerine deploy etme
-- [ ] Proje raporu (mimari, ER, formüller, deney sonuçları) ve final çift cihaz sunum provası
+- [x] `backend/app/matching/v2_visual.py` içinde lazy-loaded OpenCLIP (`ViT-B-32`) modülü hazırlandı (`requirements-v2-ai.txt` kurulduğunda aktif olur)
+- [x] Foto↔Foto ve Foto↔Metin kosinüs benzerliğini hibrit V2 skora dahil etme (`v2_scorer.py`, `POST /api/v2/match/hybrid`, `algorithm_version = 'v2_hybrid_clip'`)
+- [x] `evaluation/` altında 50 Kastamonu senaryosu (`kastamonu_benchmark_50.json`), V1 vs V2 deney betiği (`run_eval.py`), rapor (`EVALUATION_REPORT.md`) ve grafik (`v1_vs_v2_chart.svg`) üretildi
+- [x] Hoca inceleme iyileştirmeleri: OSM koordinatları (A2), RLS + KVKK e-posta gizliliği (A3), İlan Düzenle/Sil (A4), Emanet noktası (B1), Kategori istatistikleri (B2), Anti-Abuse Güvenilirlik Skoru (C1–C5) ve Sunum/Rapor Notları (B3)
+- [x] Canlı ortam doğrulaması (`003_rls_custody_and_trust.sql` + `backend/scripts/check_live_supabase.py` tüm `[OK]` + iPhone Expo Go canlı testi)
+- [x] Sunumluk Kastamonu Kuzeykent demo verisi betiği (`backend/scripts/seed_kastamonu_demo.py`, `--clean` destekli)
+- [x] Fotoğraf yükleme ve ilan eşleştirmeye otomatik V2 CLIP `image_embedding` / `pgvector` hattı bağlandı (kurulu değilse güvenli V1 fallback)
+- [x] Hugging Face Spaces (Free CPU, 16 GB RAM) 0 TL deploy paketi (`backend/Dockerfile`, `requirements-v2-ai.txt`, `SPACE_README.md`, `docs/HUGGINGFACE_DEPLOY_GUIDE.md`)
+- [x] Tam metin akademik final proje raporu (`docs/FINAL_PROJECT_REPORT.md`)
 
 ---
 
