@@ -77,8 +77,8 @@
       "brand": "Lenovo",
       "location": {
         "name": "Mühendislik ve Mimarlık Fakültesi",
-        "latitude": 41.43755,
-        "longitude": 33.7634
+        "latitude": 41.43835,
+        "longitude": 33.7636
       },
       "event_date": "2026-12-22",
       "photo_url": null
@@ -94,8 +94,8 @@
       "brand": null,
       "location": {
         "name": "Mühendislik ve Mimarlık Fakültesi",
-        "latitude": 41.43755,
-        "longitude": 33.7634
+        "latitude": 41.43835,
+        "longitude": 33.7636
       },
       "event_date": "2026-12-23",
       "photo_url": "https://example.local/pos/2_f.jpg"
@@ -139,8 +139,8 @@
       "brand": null,
       "location": {
         "name": "Merkezi Yemekhane ve Sosyal Tesisler",
-        "latitude": 41.4354,
-        "longitude": 33.76495
+        "latitude": 41.43585,
+        "longitude": 33.76605
       },
       "event_date": "2026-12-23",
       "photo_url": null
@@ -156,8 +156,8 @@
       "brand": null,
       "location": {
         "name": "Merkezi Yemekhane ve Sosyal Tesisler",
-        "latitude": 41.4354,
-        "longitude": 33.76495
+        "latitude": 41.43585,
+        "longitude": 33.76605
       },
       "event_date": "2026-12-23",
       "photo_url": "https://example.local/pos/3_f.jpg"
@@ -201,8 +201,8 @@
       "brand": "Apple",
       "location": {
         "name": "Fen Fakültesi",
-        "latitude": 41.4367,
-        "longitude": 33.7651
+        "latitude": 41.43685,
+        "longitude": 33.76395
       },
       "event_date": "2026-12-24",
       "photo_url": "https://example.local/pos/4_l.jpg"
@@ -218,8 +218,8 @@
       "brand": "Apple",
       "location": {
         "name": "Fen Fakültesi",
-        "latitude": 41.4367,
-        "longitude": 33.7651
+        "latitude": 41.43685,
+        "longitude": 33.76395
       },
       "event_date": "2026-12-24",
       "photo_url": "https://example.local/pos/4_f.jpg"
@@ -263,8 +263,8 @@
       "brand": null,
       "location": {
         "name": "İktisadi ve İdari Bilimler Fakültesi (İİBF)",
-        "latitude": 41.43505,
-        "longitude": 33.7662
+        "latitude": 41.43499,
+        "longitude": 33.76695
       },
       "event_date": "2026-12-20",
       "photo_url": "https://example.local/pos/5_l.jpg"
@@ -280,8 +280,8 @@
       "brand": null,
       "location": {
         "name": "İktisadi ve İdari Bilimler Fakültesi (İİBF)",
-        "latitude": 41.43505,
-        "longitude": 33.7662
+        "latitude": 41.43499,
+        "longitude": 33.76695
       },
       "event_date": "2026-12-21",
       "photo_url": "https://example.local/pos/5_f.jpg"
@@ -325,8 +325,8 @@
       "brand": "Ray-Ban",
       "location": {
         "name": "Orman Fakültesi",
-        "latitude": 41.4384,
-        "longitude": 33.7626
+        "latitude": 41.43719,
+        "longitude": 33.76657
       },
       "event_date": "2026-12-21",
       "photo_url": "https://example.local/pos/6_l.jpg"
@@ -342,8 +342,8 @@
       "brand": null,
       "location": {
         "name": "Orman Fakültesi",
-        "latitude": 41.4384,
-        "longitude": 33.7626
+        "latitude": 41.43719,
+        "longitude": 33.76657
       },
       "event_date": "2026-12-21",
       "photo_url": "https://example.local/pos/6_f.jpg"
@@ -387,8 +387,8 @@
       "brand": null,
       "location": {
         "name": "Sağlık Bilimleri Fakültesi",
-        "latitude": 41.4319,
-        "longitude": 33.7669
+        "latitude": 41.43298,
+        "longitude": 33.7653
       },
       "event_date": "2026-12-22",
       "photo_url": null
@@ -404,8 +404,8 @@
       "brand": null,
       "location": {
         "name": "Sağlık Bilimleri Fakültesi",
-        "latitude": 41.4319,
-        "longitude": 33.7669
+        "latitude": 41.43298,
+        "longitude": 33.7653
       },
       "event_date": "2026-12-23",
       "photo_url": "https://example.local/pos/7_f.jpg"
@@ -449,8 +449,8 @@
       "brand": "Nike",
       "location": {
         "name": "İlahiyat Fakültesi",
-        "latitude": 41.43285,
-        "longitude": 33.7659
+        "latitude": 41.43175,
+        "longitude": 33.7664
       },
       "event_date": "2026-12-23",
       "photo_url": "https://example.local/pos/8_l.jpg"
@@ -466,8 +466,8 @@
       "brand": "Nike",
       "location": {
         "name": "İlahiyat Fakültesi",
-        "latitude": 41.43285,
-        "longitude": 33.7659
+        "latitude": 41.43175,
+        "longitude": 33.7664
       },
       "event_date": "2026-12-23",
       "photo_url": "https://example.local/pos/8_f.jpg"
@@ -511,8 +511,8 @@
       "brand": "Stanley",
       "location": {
         "name": "Turizm Fakültesi",
-        "latitude": 41.43095,
-        "longitude": 33.7676
+        "latitude": 41.43055,
+        "longitude": 33.76755
       },
       "event_date": "2026-12-24",
       "photo_url": "https://example.local/pos/9_l.jpg"
@@ -528,8 +528,8 @@
       "brand": "Stanley",
       "location": {
         "name": "Turizm Fakültesi",
-        "latitude": 41.43095,
-        "longitude": 33.7676
+        "latitude": 41.43055,
+        "longitude": 33.76755
       },
       "event_date": "2026-12-25",
       "photo_url": "https://example.local/pos/9_f.jpg"
@@ -573,8 +573,8 @@
       "brand": "Adidas",
       "location": {
         "name": "Ay Yıldız Spor ve Yaşam Merkezi",
-        "latitude": 41.4373,
-        "longitude": 33.76455
+        "latitude": 41.43815,
+        "longitude": 33.76545
       },
       "event_date": "2026-12-20",
       "photo_url": null
@@ -590,8 +590,8 @@
       "brand": "Adidas",
       "location": {
         "name": "Ay Yıldız Spor ve Yaşam Merkezi",
-        "latitude": 41.4373,
-        "longitude": 33.76455
+        "latitude": 41.43815,
+        "longitude": 33.76545
       },
       "event_date": "2026-12-20",
       "photo_url": "https://example.local/pos/10_f.jpg"
@@ -635,8 +635,8 @@
       "brand": "Kingston",
       "location": {
         "name": "Kastamonu Meslek Yüksekokulu (MYO)",
-        "latitude": 41.43333,
-        "longitude": 33.766
+        "latitude": 41.4335,
+        "longitude": 33.76715
       },
       "event_date": "2026-12-21",
       "photo_url": "https://example.local/pos/11_l.jpg"
@@ -652,8 +652,8 @@
       "brand": null,
       "location": {
         "name": "Kastamonu Meslek Yüksekokulu (MYO)",
-        "latitude": 41.43333,
-        "longitude": 33.766
+        "latitude": 41.4335,
+        "longitude": 33.76715
       },
       "event_date": "2026-12-21",
       "photo_url": "https://example.local/pos/11_f.jpg"
@@ -759,8 +759,8 @@
       "brand": null,
       "location": {
         "name": "Kuzeykent Kampüs Ana Ring Durağı",
-        "latitude": 41.43465,
-        "longitude": 33.7647
+        "latitude": 41.43435,
+        "longitude": 33.76355
       },
       "event_date": "2026-12-23",
       "photo_url": "https://example.local/pos/13_l.jpg"
@@ -776,8 +776,8 @@
       "brand": null,
       "location": {
         "name": "Kuzeykent Kampüs Ana Ring Durağı",
-        "latitude": 41.43465,
-        "longitude": 33.7647
+        "latitude": 41.43435,
+        "longitude": 33.76355
       },
       "event_date": "2026-12-23",
       "photo_url": "https://example.local/pos/13_f.jpg"
@@ -900,8 +900,8 @@
       "brand": "Logitech",
       "location": {
         "name": "Merkezi Yemekhane ve Sosyal Tesisler",
-        "latitude": 41.4354,
-        "longitude": 33.76495
+        "latitude": 41.43585,
+        "longitude": 33.76605
       },
       "event_date": "2026-12-21",
       "photo_url": "https://example.local/pos/15_f.jpg"
@@ -962,8 +962,8 @@
       "brand": null,
       "location": {
         "name": "Fen Fakültesi",
-        "latitude": 41.4367,
-        "longitude": 33.7651
+        "latitude": 41.43685,
+        "longitude": 33.76395
       },
       "event_date": "2026-12-23",
       "photo_url": "https://example.local/pos/16_f.jpg"
@@ -1007,8 +1007,8 @@
       "brand": null,
       "location": {
         "name": "Mühendislik ve Mimarlık Fakültesi",
-        "latitude": 41.43755,
-        "longitude": 33.7634
+        "latitude": 41.43835,
+        "longitude": 33.7636
       },
       "event_date": "2026-12-22",
       "photo_url": "https://example.local/pos/17_l.jpg"
@@ -1024,8 +1024,8 @@
       "brand": null,
       "location": {
         "name": "Kuzeykent Kampüs Ana Ring Durağı",
-        "latitude": 41.43465,
-        "longitude": 33.7647
+        "latitude": 41.43435,
+        "longitude": 33.76355
       },
       "event_date": "2026-12-24",
       "photo_url": "https://example.local/pos/17_f.jpg"
@@ -1069,8 +1069,8 @@
       "brand": null,
       "location": {
         "name": "Merkezi Yemekhane ve Sosyal Tesisler",
-        "latitude": 41.4354,
-        "longitude": 33.76495
+        "latitude": 41.43585,
+        "longitude": 33.76605
       },
       "event_date": "2026-12-23",
       "photo_url": null
@@ -1086,8 +1086,8 @@
       "brand": null,
       "location": {
         "name": "İktisadi ve İdari Bilimler Fakültesi (İİBF)",
-        "latitude": 41.43505,
-        "longitude": 33.7662
+        "latitude": 41.43499,
+        "longitude": 33.76695
       },
       "event_date": "2026-12-24",
       "photo_url": "https://example.local/pos/18_f.jpg"
@@ -1131,8 +1131,8 @@
       "brand": "Casio",
       "location": {
         "name": "Fen Fakültesi",
-        "latitude": 41.4367,
-        "longitude": 33.7651
+        "latitude": 41.43685,
+        "longitude": 33.76395
       },
       "event_date": "2026-12-24",
       "photo_url": "https://example.local/pos/19_l.jpg"
@@ -1193,8 +1193,8 @@
       "brand": null,
       "location": {
         "name": "Orman Fakültesi",
-        "latitude": 41.4384,
-        "longitude": 33.7626
+        "latitude": 41.43719,
+        "longitude": 33.76657
       },
       "event_date": "2026-12-20",
       "photo_url": "https://example.local/pos/20_l.jpg"
@@ -1210,8 +1210,8 @@
       "brand": null,
       "location": {
         "name": "Ay Yıldız Spor ve Yaşam Merkezi",
-        "latitude": 41.4373,
-        "longitude": 33.76455
+        "latitude": 41.43815,
+        "longitude": 33.76545
       },
       "event_date": "2026-12-21",
       "photo_url": "https://example.local/pos/20_f.jpg"
@@ -1317,8 +1317,8 @@
       "brand": null,
       "location": {
         "name": "Sağlık Bilimleri Fakültesi",
-        "latitude": 41.4319,
-        "longitude": 33.7669
+        "latitude": 41.43298,
+        "longitude": 33.7653
       },
       "event_date": "2026-12-22",
       "photo_url": "https://example.local/pos/22_l.jpg"
@@ -1334,8 +1334,8 @@
       "brand": null,
       "location": {
         "name": "Kuzeykent Kampüs Ana Ring Durağı",
-        "latitude": 41.43465,
-        "longitude": 33.7647
+        "latitude": 41.43435,
+        "longitude": 33.76355
       },
       "event_date": "2026-12-23",
       "photo_url": "https://example.local/pos/22_f.jpg"
@@ -1396,8 +1396,8 @@
       "brand": null,
       "location": {
         "name": "Mühendislik ve Mimarlık Fakültesi",
-        "latitude": 41.43755,
-        "longitude": 33.7634
+        "latitude": 41.43835,
+        "longitude": 33.7636
       },
       "event_date": "2026-12-25",
       "photo_url": "https://example.local/pos/23_f.jpg"
@@ -1503,8 +1503,8 @@
       "brand": null,
       "location": {
         "name": "Turizm Fakültesi",
-        "latitude": 41.43095,
-        "longitude": 33.7676
+        "latitude": 41.43055,
+        "longitude": 33.76755
       },
       "event_date": "2026-12-20",
       "photo_url": "https://example.local/pos/25_l.jpg"
@@ -1520,8 +1520,8 @@
       "brand": null,
       "location": {
         "name": "Merkezi Yemekhane ve Sosyal Tesisler",
-        "latitude": 41.4354,
-        "longitude": 33.76495
+        "latitude": 41.43585,
+        "longitude": 33.76605
       },
       "event_date": "2026-12-22",
       "photo_url": "https://example.local/pos/25_f.jpg"
@@ -1751,8 +1751,8 @@
       "brand": "Dell",
       "location": {
         "name": "Mühendislik ve Mimarlık Fakültesi",
-        "latitude": 41.43755,
-        "longitude": 33.7634
+        "latitude": 41.43835,
+        "longitude": 33.7636
       },
       "event_date": "2026-12-20",
       "photo_url": "https://example.local/neg/4_l.jpg"
@@ -1768,8 +1768,8 @@
       "brand": "HP",
       "location": {
         "name": "Mühendislik ve Mimarlık Fakültesi",
-        "latitude": 41.43755,
-        "longitude": 33.7634
+        "latitude": 41.43835,
+        "longitude": 33.7636
       },
       "event_date": "2026-12-20",
       "photo_url": "https://example.local/neg/4_f.jpg"
@@ -1813,8 +1813,8 @@
       "brand": "Logitech",
       "location": {
         "name": "Mühendislik ve Mimarlık Fakültesi",
-        "latitude": 41.43755,
-        "longitude": 33.7634
+        "latitude": 41.43835,
+        "longitude": 33.7636
       },
       "event_date": "2026-12-21",
       "photo_url": "https://example.local/neg/5_l.jpg"
@@ -1830,8 +1830,8 @@
       "brand": "Razer",
       "location": {
         "name": "Mühendislik ve Mimarlık Fakültesi",
-        "latitude": 41.43755,
-        "longitude": 33.7634
+        "latitude": 41.43835,
+        "longitude": 33.7636
       },
       "event_date": "2026-12-21",
       "photo_url": "https://example.local/neg/5_f.jpg"
@@ -1875,8 +1875,8 @@
       "brand": "Stanley",
       "location": {
         "name": "Merkezi Yemekhane ve Sosyal Tesisler",
-        "latitude": 41.4354,
-        "longitude": 33.76495
+        "latitude": 41.43585,
+        "longitude": 33.76605
       },
       "event_date": "2026-12-22",
       "photo_url": null
@@ -1892,8 +1892,8 @@
       "brand": "Decathlon",
       "location": {
         "name": "Merkezi Yemekhane ve Sosyal Tesisler",
-        "latitude": 41.4354,
-        "longitude": 33.76495
+        "latitude": 41.43585,
+        "longitude": 33.76605
       },
       "event_date": "2026-12-22",
       "photo_url": "https://example.local/neg/6_f.jpg"
@@ -1937,8 +1937,8 @@
       "brand": null,
       "location": {
         "name": "Merkezi Yemekhane ve Sosyal Tesisler",
-        "latitude": 41.4354,
-        "longitude": 33.76495
+        "latitude": 41.43585,
+        "longitude": 33.76605
       },
       "event_date": "2026-12-23",
       "photo_url": "https://example.local/neg/7_l.jpg"
@@ -1954,8 +1954,8 @@
       "brand": null,
       "location": {
         "name": "Merkezi Yemekhane ve Sosyal Tesisler",
-        "latitude": 41.4354,
-        "longitude": 33.76495
+        "latitude": 41.43585,
+        "longitude": 33.76605
       },
       "event_date": "2026-12-23",
       "photo_url": "https://example.local/neg/7_f.jpg"
@@ -1999,8 +1999,8 @@
       "brand": "iPhone",
       "location": {
         "name": "Fen Fakültesi",
-        "latitude": 41.4367,
-        "longitude": 33.7651
+        "latitude": 41.43685,
+        "longitude": 33.76395
       },
       "event_date": "2026-12-20",
       "photo_url": "https://example.local/neg/8_l.jpg"
@@ -2016,8 +2016,8 @@
       "brand": "Xiaomi",
       "location": {
         "name": "Fen Fakültesi",
-        "latitude": 41.4367,
-        "longitude": 33.7651
+        "latitude": 41.43685,
+        "longitude": 33.76395
       },
       "event_date": "2026-12-20",
       "photo_url": "https://example.local/neg/8_f.jpg"
@@ -2061,8 +2061,8 @@
       "brand": "SanDisk",
       "location": {
         "name": "Fen Fakültesi",
-        "latitude": 41.4367,
-        "longitude": 33.7651
+        "latitude": 41.43685,
+        "longitude": 33.76395
       },
       "event_date": "2026-12-21",
       "photo_url": "https://example.local/neg/9_l.jpg"
@@ -2078,8 +2078,8 @@
       "brand": "Kingston",
       "location": {
         "name": "Fen Fakültesi",
-        "latitude": 41.4367,
-        "longitude": 33.7651
+        "latitude": 41.43685,
+        "longitude": 33.76395
       },
       "event_date": "2026-12-21",
       "photo_url": "https://example.local/neg/9_f.jpg"
@@ -2123,8 +2123,8 @@
       "brand": "Eastpak",
       "location": {
         "name": "İktisadi ve İdari Bilimler Fakültesi (İİBF)",
-        "latitude": 41.43505,
-        "longitude": 33.7662
+        "latitude": 41.43499,
+        "longitude": 33.76695
       },
       "event_date": "2026-12-22",
       "photo_url": "https://example.local/neg/10_l.jpg"
@@ -2140,8 +2140,8 @@
       "brand": "Puma",
       "location": {
         "name": "İktisadi ve İdari Bilimler Fakültesi (İİBF)",
-        "latitude": 41.43505,
-        "longitude": 33.7662
+        "latitude": 41.43499,
+        "longitude": 33.76695
       },
       "event_date": "2026-12-22",
       "photo_url": "https://example.local/neg/10_f.jpg"
@@ -2185,8 +2185,8 @@
       "brand": null,
       "location": {
         "name": "İktisadi ve İdari Bilimler Fakültesi (İİBF)",
-        "latitude": 41.43505,
-        "longitude": 33.7662
+        "latitude": 41.43499,
+        "longitude": 33.76695
       },
       "event_date": "2026-12-23",
       "photo_url": null
@@ -2202,8 +2202,8 @@
       "brand": null,
       "location": {
         "name": "İktisadi ve İdari Bilimler Fakültesi (İİBF)",
-        "latitude": 41.43505,
-        "longitude": 33.7662
+        "latitude": 41.43499,
+        "longitude": 33.76695
       },
       "event_date": "2026-12-23",
       "photo_url": "https://example.local/neg/11_f.jpg"
@@ -2247,8 +2247,8 @@
       "brand": "Ray-Ban",
       "location": {
         "name": "Orman Fakültesi",
-        "latitude": 41.4384,
-        "longitude": 33.7626
+        "latitude": 41.43719,
+        "longitude": 33.76657
       },
       "event_date": "2026-12-20",
       "photo_url": "https://example.local/neg/12_l.jpg"
@@ -2264,8 +2264,8 @@
       "brand": null,
       "location": {
         "name": "Orman Fakültesi",
-        "latitude": 41.4384,
-        "longitude": 33.7626
+        "latitude": 41.43719,
+        "longitude": 33.76657
       },
       "event_date": "2026-12-20",
       "photo_url": "https://example.local/neg/12_f.jpg"
@@ -2309,8 +2309,8 @@
       "brand": null,
       "location": {
         "name": "Orman Fakültesi",
-        "latitude": 41.4384,
-        "longitude": 33.7626
+        "latitude": 41.43719,
+        "longitude": 33.76657
       },
       "event_date": "2026-12-21",
       "photo_url": null
@@ -2326,8 +2326,8 @@
       "brand": null,
       "location": {
         "name": "Orman Fakültesi",
-        "latitude": 41.4384,
-        "longitude": 33.7626
+        "latitude": 41.43719,
+        "longitude": 33.76657
       },
       "event_date": "2026-12-21",
       "photo_url": "https://example.local/neg/13_f.jpg"
@@ -2371,8 +2371,8 @@
       "brand": null,
       "location": {
         "name": "Sağlık Bilimleri Fakültesi",
-        "latitude": 41.4319,
-        "longitude": 33.7669
+        "latitude": 41.43298,
+        "longitude": 33.7653
       },
       "event_date": "2026-12-22",
       "photo_url": "https://example.local/neg/14_l.jpg"
@@ -2388,8 +2388,8 @@
       "brand": null,
       "location": {
         "name": "Sağlık Bilimleri Fakültesi",
-        "latitude": 41.4319,
-        "longitude": 33.7669
+        "latitude": 41.43298,
+        "longitude": 33.7653
       },
       "event_date": "2026-12-22",
       "photo_url": "https://example.local/neg/14_f.jpg"
@@ -2433,8 +2433,8 @@
       "brand": null,
       "location": {
         "name": "İlahiyat Fakültesi",
-        "latitude": 41.43285,
-        "longitude": 33.7659
+        "latitude": 41.43175,
+        "longitude": 33.7664
       },
       "event_date": "2026-12-23",
       "photo_url": "https://example.local/neg/15_l.jpg"
@@ -2450,8 +2450,8 @@
       "brand": null,
       "location": {
         "name": "İlahiyat Fakültesi",
-        "latitude": 41.43285,
-        "longitude": 33.7659
+        "latitude": 41.43175,
+        "longitude": 33.7664
       },
       "event_date": "2026-12-23",
       "photo_url": "https://example.local/neg/15_f.jpg"
@@ -2495,8 +2495,8 @@
       "brand": "Columbia",
       "location": {
         "name": "Turizm Fakültesi",
-        "latitude": 41.43095,
-        "longitude": 33.7676
+        "latitude": 41.43055,
+        "longitude": 33.76755
       },
       "event_date": "2026-12-20",
       "photo_url": "https://example.local/neg/16_l.jpg"
@@ -2512,8 +2512,8 @@
       "brand": "Pull&Bear",
       "location": {
         "name": "Turizm Fakültesi",
-        "latitude": 41.43095,
-        "longitude": 33.7676
+        "latitude": 41.43055,
+        "longitude": 33.76755
       },
       "event_date": "2026-12-20",
       "photo_url": "https://example.local/neg/16_f.jpg"
@@ -2557,8 +2557,8 @@
       "brand": null,
       "location": {
         "name": "Ay Yıldız Spor ve Yaşam Merkezi",
-        "latitude": 41.4373,
-        "longitude": 33.76455
+        "latitude": 41.43815,
+        "longitude": 33.76545
       },
       "event_date": "2026-12-21",
       "photo_url": "https://example.local/neg/17_l.jpg"
@@ -2574,8 +2574,8 @@
       "brand": null,
       "location": {
         "name": "Ay Yıldız Spor ve Yaşam Merkezi",
-        "latitude": 41.4373,
-        "longitude": 33.76455
+        "latitude": 41.43815,
+        "longitude": 33.76545
       },
       "event_date": "2026-12-21",
       "photo_url": "https://example.local/neg/17_f.jpg"
@@ -2619,8 +2619,8 @@
       "brand": "Apple",
       "location": {
         "name": "Ay Yıldız Spor ve Yaşam Merkezi",
-        "latitude": 41.4373,
-        "longitude": 33.76455
+        "latitude": 41.43815,
+        "longitude": 33.76545
       },
       "event_date": "2026-12-22",
       "photo_url": "https://example.local/neg/18_l.jpg"
@@ -2636,8 +2636,8 @@
       "brand": "Xiaomi",
       "location": {
         "name": "Ay Yıldız Spor ve Yaşam Merkezi",
-        "latitude": 41.4373,
-        "longitude": 33.76455
+        "latitude": 41.43815,
+        "longitude": 33.76545
       },
       "event_date": "2026-12-22",
       "photo_url": "https://example.local/neg/18_f.jpg"
@@ -2681,8 +2681,8 @@
       "brand": "Anker",
       "location": {
         "name": "Kastamonu Meslek Yüksekokulu (MYO)",
-        "latitude": 41.43333,
-        "longitude": 33.766
+        "latitude": 41.4335,
+        "longitude": 33.76715
       },
       "event_date": "2026-12-23",
       "photo_url": "https://example.local/neg/19_l.jpg"
@@ -2698,8 +2698,8 @@
       "brand": "Baseus",
       "location": {
         "name": "Kastamonu Meslek Yüksekokulu (MYO)",
-        "latitude": 41.43333,
-        "longitude": 33.766
+        "latitude": 41.4335,
+        "longitude": 33.76715
       },
       "event_date": "2026-12-23",
       "photo_url": "https://example.local/neg/19_f.jpg"
@@ -2805,8 +2805,8 @@
       "brand": null,
       "location": {
         "name": "Kuzeykent Kampüs Ana Ring Durağı",
-        "latitude": 41.43465,
-        "longitude": 33.7647
+        "latitude": 41.43435,
+        "longitude": 33.76355
       },
       "event_date": "2026-12-21",
       "photo_url": null
@@ -2822,8 +2822,8 @@
       "brand": null,
       "location": {
         "name": "Kuzeykent Kampüs Ana Ring Durağı",
-        "latitude": 41.43465,
-        "longitude": 33.7647
+        "latitude": 41.43435,
+        "longitude": 33.76355
       },
       "event_date": "2026-12-21",
       "photo_url": "https://example.local/neg/21_f.jpg"
@@ -3053,8 +3053,8 @@
       "brand": "Casio",
       "location": {
         "name": "Mühendislik ve Mimarlık Fakültesi",
-        "latitude": 41.43755,
-        "longitude": 33.7634
+        "latitude": 41.43835,
+        "longitude": 33.7636
       },
       "event_date": "2026-12-21",
       "photo_url": "https://example.local/neg/25_l.jpg"
@@ -3070,8 +3070,8 @@
       "brand": "Sharp",
       "location": {
         "name": "Mühendislik ve Mimarlık Fakültesi",
-        "latitude": 41.43755,
-        "longitude": 33.7634
+        "latitude": 41.43835,
+        "longitude": 33.7636
       },
       "event_date": "2026-12-21",
       "photo_url": "https://example.local/neg/25_f.jpg"

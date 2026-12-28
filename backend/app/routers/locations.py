@@ -9,23 +9,23 @@ from app.schemas import CampusLocationOut
 
 router = APIRouter(prefix="/api/v1/locations", tags=["Kampüs Binaları"])
 
-# database/002_seed_kastamonu_campus.sql ile birebir senkron 15 Kuzeykent binasi (OSM/Mapcarta referansli)
+# database/002_seed_kastamonu_campus.sql ile birebir senkron 15 Kuzeykent binasi
 KASTAMONU_CAMPUS_LOCATIONS: list[dict] = [
     {"id": 1, "name": "Rektörlük ve Öğrenci İşleri", "zone_code": "REKTOR", "latitude": 41.43420, "longitude": 33.76524},
     {"id": 2, "name": "Bilgehan Bilgili Merkez Kütüphanesi", "zone_code": "KUTUP", "latitude": 41.43591, "longitude": 33.76432},
-    {"id": 3, "name": "Mühendislik ve Mimarlık Fakültesi", "zone_code": "MUHMIM", "latitude": 41.43755, "longitude": 33.76340},
-    {"id": 4, "name": "Fen Fakültesi", "zone_code": "FEN", "latitude": 41.43670, "longitude": 33.76510},
+    {"id": 3, "name": "Mühendislik ve Mimarlık Fakültesi", "zone_code": "MUHMIM", "latitude": 41.43835, "longitude": 33.76360},
+    {"id": 4, "name": "Fen Fakültesi", "zone_code": "FEN", "latitude": 41.43685, "longitude": 33.76395},
     {"id": 5, "name": "Eğitim Fakültesi", "zone_code": "EGITIM", "latitude": 41.42457, "longitude": 33.77141},
-    {"id": 6, "name": "İktisadi ve İdari Bilimler Fakültesi (İİBF)", "zone_code": "IIBF", "latitude": 41.43505, "longitude": 33.76620},
-    {"id": 7, "name": "Orman Fakültesi", "zone_code": "ORMAN", "latitude": 41.43840, "longitude": 33.76260},
-    {"id": 8, "name": "Sağlık Bilimleri Fakültesi", "zone_code": "SAGLIK", "latitude": 41.43190, "longitude": 33.76690},
-    {"id": 9, "name": "İlahiyat Fakültesi", "zone_code": "ILAHIYAT", "latitude": 41.43285, "longitude": 33.76590},
-    {"id": 10, "name": "Turizm Fakültesi", "zone_code": "TURIZM", "latitude": 41.43095, "longitude": 33.76760},
-    {"id": 11, "name": "Merkezi Yemekhane ve Sosyal Tesisler", "zone_code": "YEMEK", "latitude": 41.43540, "longitude": 33.76495},
-    {"id": 12, "name": "Ay Yıldız Spor ve Yaşam Merkezi", "zone_code": "SPOR", "latitude": 41.43730, "longitude": 33.76455},
-    {"id": 13, "name": "Kastamonu Meslek Yüksekokulu (MYO)", "zone_code": "MYO", "latitude": 41.43333, "longitude": 33.76600},
+    {"id": 6, "name": "İktisadi ve İdari Bilimler Fakültesi (İİBF)", "zone_code": "IIBF", "latitude": 41.43499, "longitude": 33.76695},
+    {"id": 7, "name": "Orman Fakültesi", "zone_code": "ORMAN", "latitude": 41.43719, "longitude": 33.76657},
+    {"id": 8, "name": "Sağlık Bilimleri Fakültesi", "zone_code": "SAGLIK", "latitude": 41.43298, "longitude": 33.76530},
+    {"id": 9, "name": "İlahiyat Fakültesi", "zone_code": "ILAHIYAT", "latitude": 41.43175, "longitude": 33.76640},
+    {"id": 10, "name": "Turizm Fakültesi", "zone_code": "TURIZM", "latitude": 41.43055, "longitude": 33.76755},
+    {"id": 11, "name": "Merkezi Yemekhane ve Sosyal Tesisler", "zone_code": "YEMEK", "latitude": 41.43585, "longitude": 33.76605},
+    {"id": 12, "name": "Ay Yıldız Spor ve Yaşam Merkezi", "zone_code": "SPOR", "latitude": 41.43815, "longitude": 33.76545},
+    {"id": 13, "name": "Kastamonu Meslek Yüksekokulu (MYO)", "zone_code": "MYO", "latitude": 41.43350, "longitude": 33.76715},
     {"id": 14, "name": "Kastamonu Teknokent", "zone_code": "TEKNO", "latitude": 41.44077, "longitude": 33.76022},
-    {"id": 15, "name": "Kuzeykent Kampüs Ana Ring Durağı", "zone_code": "RING", "latitude": 41.43465, "longitude": 33.76470},
+    {"id": 15, "name": "Kuzeykent Kampüs Ana Ring Durağı", "zone_code": "RING", "latitude": 41.43435, "longitude": 33.76355},
 ]
 
 KASTAMONU_LOCATION_ORDER: dict[str, int] = {
@@ -33,6 +33,8 @@ KASTAMONU_LOCATION_ORDER: dict[str, int] = {
 }
 KEY_MARKER_NAME = "Bilgehan Bilgili Merkez Kütüphanesi"
 KEY_MARKER_LAT = 41.43591
+SECONDARY_MARKER_NAME = "Orman Fakültesi"
+SECONDARY_MARKER_LAT = 41.43719
 COORD_DRIFT_TOLERANCE = 0.001
 
 
@@ -79,9 +81,12 @@ def list_campus_locations() -> list[CampusLocationOut]:
     rows = result.data or []
     present_names = {str(row.get("name")) for row in rows}
     key_row = next((row for row in rows if row.get("name") == KEY_MARKER_NAME), None)
+    secondary_row = next((row for row in rows if row.get("name") == SECONDARY_MARKER_NAME), None)
     coords_outdated = (
         key_row is None
         or abs(float(key_row.get("latitude") or 0.0) - KEY_MARKER_LAT) > COORD_DRIFT_TOLERANCE
+        or secondary_row is None
+        or abs(float(secondary_row.get("latitude") or 0.0) - SECONDARY_MARKER_LAT) > COORD_DRIFT_TOLERANCE
     )
     if (
         KEY_MARKER_NAME not in present_names

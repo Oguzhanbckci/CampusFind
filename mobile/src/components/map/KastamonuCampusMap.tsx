@@ -1,8 +1,8 @@
-import { useMemo } from 'react';
+import { useEffect, useMemo, useRef } from 'react';
 import { Platform, Pressable, ScrollView, StyleSheet, Text, View, useColorScheme } from 'react-native';
 import { WebView, type WebViewMessageEvent } from 'react-native-webview';
 
-import { KUZEYKENT_BOUNDS, KUZEYKENT_CENTER } from '@/constants/campus';
+import { BUILDING_SHORT_NAMES, KUZEYKENT_BOUNDS, KUZEYKENT_CENTER } from '@/constants/campus';
 import type { CampusLocation, LocationHotspotRecord } from '@/types/api.types';
 
 interface KastamonuCampusMapProps {
@@ -14,9 +14,13 @@ interface KastamonuCampusMapProps {
   height?: number;
 }
 
+function getShortLabel(loc: CampusLocation): string {
+  return BUILDING_SHORT_NAMES[loc.zone_code] ?? loc.name.split(' ')[0];
+}
+
 function buildLeafletHtml(
   locations: CampusLocation[],
-  selectedLocationId: number | null,
+  initialSelectedId: number | null,
   hotspots: LocationHotspotRecord[] | undefined,
   mode: 'explore' | 'hotspot' | 'picker'
 ): string {
@@ -25,12 +29,14 @@ function buildLeafletHtml(
     hotspotMap[h.location_id] = h;
   }
 
-  const markersData = locations.map((loc) => {
+  const markersData = locations.map((loc, index) => {
     const h = hotspotMap[loc.id];
     const activeTotal = (h?.lost_count ?? 0) + (h?.found_count ?? 0);
     return {
       id: loc.id,
+      num: index + 1,
       name: loc.name,
+      shortName: getShortLabel(loc),
       zone: loc.zone_code,
       lat: loc.latitude,
       lng: loc.longitude,
@@ -38,7 +44,6 @@ function buildLeafletHtml(
       found: h?.found_count ?? 0,
       resolved: h?.resolved_count ?? 0,
       activeTotal,
-      selected: loc.id === selectedLocationId,
     };
   });
 
@@ -46,6 +51,7 @@ function buildLeafletHtml(
     center: [KUZEYKENT_CENTER.latitude, KUZEYKENT_CENTER.longitude],
     bounds: [KUZEYKENT_BOUNDS.southWest, KUZEYKENT_BOUNDS.northEast],
     markers: markersData,
+    initialSelectedId,
     mode,
   });
 
@@ -56,109 +62,255 @@ function buildLeafletHtml(
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
   <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" />
   <style>
-    html, body, #map { height: 100%; width: 100%; margin: 0; padding: 0; background: #e2e8f0; }
-    .pin-label {
-      background: #ffffff;
-      color: #0f172a;
-      border: 2px solid #2563eb;
-      border-radius: 999px;
-      padding: 2px 7px;
-      font-family: -apple-system, BlinkMacSystemFont, sans-serif;
-      font-size: 10px;
-      font-weight: 800;
-      white-space: nowrap;
-      box-shadow: 0 2px 6px rgba(15, 23, 42, 0.28);
-      text-align: center;
+    * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+    html, body, #map { height: 100%; width: 100%; margin: 0; padding: 0; background: #e2e8f0; font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif; }
+    .campus-pin {
+      position: relative;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      transform: translate(-50%, -50%);
+      cursor: pointer;
     }
-    .pin-label.selected {
+    .pin-dot {
+      width: 26px;
+      height: 26px;
+      border-radius: 999px;
       background: #2563eb;
       color: #ffffff;
-      border-color: #ffffff;
-      transform: scale(1.1);
+      border: 2.5px solid #ffffff;
+      box-shadow: 0 2px 6px rgba(15, 23, 42, 0.35);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      font-size: 11px;
+      font-weight: 800;
+      transition: transform 0.16s ease, background-color 0.16s ease, box-shadow 0.16s ease;
+      position: relative;
     }
-    .pin-label.has-lost { border-color: #dc2626; }
-    .pin-label.has-found { border-color: #059669; }
-    .campus-tag {
+    .pin-dot.has-lost { background: #dc2626; }
+    .pin-dot.has-found { background: #059669; }
+    .pin-count {
+      position: absolute;
+      top: -6px;
+      right: -7px;
+      min-width: 15px;
+      height: 15px;
+      padding: 0 3px;
+      border-radius: 999px;
+      background: #0f172a;
+      color: #ffffff;
+      border: 1.5px solid #ffffff;
+      font-size: 9px;
+      font-weight: 800;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+    }
+    .pin-label {
+      margin-top: 2px;
+      background: rgba(255, 255, 255, 0.94);
+      color: #0f172a;
+      border: 1px solid #cbd5e1;
+      border-radius: 6px;
+      padding: 1px 6px;
+      font-size: 10px;
+      font-weight: 700;
+      white-space: nowrap;
+      box-shadow: 0 1px 4px rgba(15, 23, 42, 0.22);
+      display: none;
+    }
+    #map.show-labels .pin-label { display: block; }
+    .campus-pin.selected { z-index: 900 !important; }
+    .campus-pin.selected .pin-dot {
+      background: #1d4ed8;
+      transform: scale(1.24);
+      box-shadow: 0 0 0 4px rgba(37, 99, 235, 0.28), 0 4px 10px rgba(15, 23, 42, 0.4);
+    }
+    .campus-pin.selected .pin-label {
+      display: block !important;
+      background: #0f172a;
+      color: #ffffff;
+      border-color: #0f172a;
+    }
+    .map-controls {
       position: absolute;
       top: 10px;
-      left: 50%;
-      transform: translateX(-50%);
-      z-index: 800;
-      background: rgba(15, 23, 42, 0.86);
-      color: #f8fafc;
-      font-family: -apple-system, sans-serif;
-      font-size: 11px;
-      font-weight: 700;
-      padding: 5px 10px;
-      border-radius: 999px;
-      pointer-events: none;
-      white-space: nowrap;
+      right: 10px;
+      z-index: 850;
+      display: flex;
+      flex-direction: column;
+      gap: 6px;
     }
+    .ctrl-btn {
+      background: rgba(255, 255, 255, 0.95);
+      color: #0f172a;
+      border: 1px solid #cbd5e1;
+      border-radius: 10px;
+      min-width: 34px;
+      height: 32px;
+      padding: 0 8px;
+      font-size: 13px;
+      font-weight: 800;
+      box-shadow: 0 2px 6px rgba(15, 23, 42, 0.16);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      cursor: pointer;
+    }
+    .ctrl-btn.small { font-size: 10px; }
+    .info-bar {
+      position: absolute;
+      left: 10px;
+      right: 10px;
+      bottom: 10px;
+      z-index: 850;
+      background: rgba(15, 23, 42, 0.9);
+      color: #f8fafc;
+      border-radius: 12px;
+      padding: 8px 12px;
+      box-shadow: 0 4px 12px rgba(15, 23, 42, 0.28);
+      pointer-events: none;
+    }
+    .info-title { font-size: 12px; font-weight: 800; line-height: 16px; }
+    .info-meta { font-size: 10px; color: #cbd5e1; margin-top: 2px; }
   </style>
 </head>
 <body>
   <div id="map"></div>
-  <div class="campus-tag">Kastamonu Üni. · Kuzeykent Yerleşkesi</div>
+  <div class="map-controls">
+    <button class="ctrl-btn" type="button" onclick="window.zoomCampus(1)">+</button>
+    <button class="ctrl-btn" type="button" onclick="window.zoomCampus(-1)">−</button>
+    <button class="ctrl-btn small" type="button" onclick="window.resetCampusView()">Merkez</button>
+  </div>
+  <div class="info-bar" id="infoBar">
+    <div class="info-title" id="infoTitle">Kuzeykent Yerleşkesi (15 Bina)</div>
+    <div class="info-meta" id="infoMeta">Bina seçmek için numaralı pine veya aşağıdaki etikete dokun</div>
+  </div>
   <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
   <script>
     const DATA = ${payloadJson};
     const bounds = L.latLngBounds(DATA.bounds[0], DATA.bounds[1]);
+    const mapEl = document.getElementById('map');
+    const infoTitle = document.getElementById('infoTitle');
+    const infoMeta = document.getElementById('infoMeta');
+
     const map = L.map('map', {
       center: DATA.center,
       zoom: 15,
-      minZoom: 14,
+      minZoom: 13,
       maxZoom: 19,
       maxBounds: bounds,
       maxBoundsViscosity: 1.0,
       zoomControl: false,
+      attributionControl: false,
     });
 
     L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {
-      attribution: '&copy; OpenStreetMap',
       maxZoom: 19,
     }).addTo(map);
 
-    L.rectangle(bounds, {
-      color: '#2563eb',
-      weight: 2,
-      dashArray: '6, 6',
-      fillOpacity: 0.03,
-      interactive: false,
-    }).addTo(map);
+    function updateZoomClass() {
+      if (map.getZoom() >= 16) {
+        mapEl.classList.add('show-labels');
+      } else {
+        mapEl.classList.remove('show-labels');
+      }
+    }
+    map.on('zoomend', updateZoomClass);
+    updateZoomClass();
+
+    const markerIndex = {};
 
     DATA.markers.forEach(function(m) {
       if (DATA.mode === 'hotspot' && m.activeTotal > 0) {
-        const radius = Math.min(115, 38 + m.activeTotal * 22);
+        const radius = Math.min(110, 42 + m.activeTotal * 20);
         const color = m.lost >= m.found ? '#ef4444' : '#10b981';
         L.circle([m.lat, m.lng], {
           radius: radius,
           color: color,
           fillColor: color,
-          fillOpacity: 0.28,
+          fillOpacity: 0.25,
           weight: 2,
+          interactive: false,
         }).addTo(map);
       }
 
-      const cls = ['pin-label'];
-      if (m.selected) cls.push('selected');
-      else if (m.lost > 0) cls.push('has-lost');
-      else if (m.found > 0) cls.push('has-found');
+      const dotClasses = ['pin-dot'];
+      if (m.lost > 0) dotClasses.push('has-lost');
+      else if (m.found > 0) dotClasses.push('has-found');
 
-      const badge = (DATA.mode !== 'picker' && m.activeTotal > 0) ? ' (' + m.activeTotal + ')' : '';
+      const countBadge = (DATA.mode !== 'picker' && m.activeTotal > 0)
+        ? '<span class="pin-count">' + m.activeTotal + '</span>'
+        : '';
+
       const icon = L.divIcon({
         className: '',
-        html: '<div class="' + cls.join(' ') + '">' + m.zone + badge + '</div>',
-        iconSize: [70, 22],
-        iconAnchor: [35, 11],
+        html:
+          '<div class="campus-pin" id="pin-' + m.id + '">' +
+            '<div class="' + dotClasses.join(' ') + '">' + m.num + countBadge + '</div>' +
+            '<div class="pin-label">' + m.shortName + '</div>' +
+          '</div>',
+        iconSize: [0, 0],
+        iconAnchor: [0, 0],
       });
 
       const marker = L.marker([m.lat, m.lng], { icon: icon }).addTo(map);
+      markerIndex[m.id] = { data: m, marker: marker };
+
       marker.on('click', function() {
+        window.selectCampusMarker(m.id, true);
         if (window.ReactNativeWebView) {
           window.ReactNativeWebView.postMessage(JSON.stringify({ type: 'SELECT_LOCATION', id: m.id }));
         }
       });
     });
+
+    let activeId = null;
+
+    window.selectCampusMarker = function(id, shouldFly) {
+      if (activeId !== null && markerIndex[activeId]) {
+        const oldEl = document.getElementById('pin-' + activeId);
+        if (oldEl) oldEl.classList.remove('selected');
+        markerIndex[activeId].marker.setZIndexOffset(0);
+      }
+
+      activeId = id;
+      if (id === null || !markerIndex[id]) {
+        infoTitle.textContent = 'Kuzeykent Yerleşkesi (15 Bina)';
+        infoMeta.textContent = 'Bina seçmek için numaralı pine veya aşağıdaki etikete dokun';
+        return;
+      }
+
+      const entry = markerIndex[id];
+      const m = entry.data;
+      const el = document.getElementById('pin-' + id);
+      if (el) el.classList.add('selected');
+      entry.marker.setZIndexOffset(1000);
+
+      infoTitle.textContent = m.num + ' · ' + m.name;
+      if (DATA.mode === 'picker') {
+        infoMeta.textContent = 'Seçili bina (ilan konumu olarak kaydedilecek)';
+      } else {
+        infoMeta.textContent = 'Kayıp: ' + m.lost + ' · Bulundu: ' + m.found + ' · Teslim: ' + m.resolved;
+      }
+
+      if (shouldFly !== false) {
+        map.flyTo([m.lat, m.lng], Math.max(map.getZoom(), 16), { duration: 0.4 });
+      }
+    };
+
+    window.zoomCampus = function(delta) {
+      map.setZoom(map.getZoom() + delta);
+    };
+
+    window.resetCampusView = function() {
+      map.flyTo(DATA.center, 15, { duration: 0.4 });
+    };
+
+    if (DATA.initialSelectedId !== null && markerIndex[DATA.initialSelectedId]) {
+      window.selectCampusMarker(DATA.initialSelectedId, false);
+    }
   </script>
 </body>
 </html>`;
@@ -170,14 +322,30 @@ export function KastamonuCampusMap({
   onSelectLocation,
   hotspots,
   mode,
-  height = 310,
+  height = 320,
 }: KastamonuCampusMapProps) {
   const isDark = useColorScheme() === 'dark';
+  const webViewRef = useRef<WebView<{}>>(null);
+  const initialSelectedRef = useRef<number | null>(selectedLocationId);
 
-  const html = useMemo(
-    () => buildLeafletHtml(locations, selectedLocationId, hotspots, mode),
-    [locations, selectedLocationId, hotspots, mode]
+  const hotspotMap = useMemo(
+    () => new Map((hotspots ?? []).map((h) => [h.location_id, h])),
+    [hotspots]
   );
+
+  // Secim degistiginde WebView'i bastan yukleme; sadece pin vurgusunu ve odaklanmayi JS ile guncelle
+  const html = useMemo(
+    () => buildLeafletHtml(locations, initialSelectedRef.current, hotspots, mode),
+    [locations, hotspots, mode]
+  );
+
+  useEffect(() => {
+    if (Platform.OS === 'web') return;
+    const idExpr = selectedLocationId !== null ? String(selectedLocationId) : 'null';
+    webViewRef.current?.injectJavaScript(
+      `window.selectCampusMarker && window.selectCampusMarker(${idExpr}, true); true;`
+    );
+  }, [selectedLocationId]);
 
   function handleMessage(event: WebViewMessageEvent) {
     try {
@@ -190,81 +358,150 @@ export function KastamonuCampusMap({
     }
   }
 
-  // Web onizlemede Leaflet WebView yerine temiz bina izgarasi goster
-  if (Platform.OS === 'web') {
-    const hotspotMap = new Map((hotspots ?? []).map((h) => [h.location_id, h]));
-    return (
-      <View
-        style={[
-          styles.webFallback,
-          {
-            height,
-            backgroundColor: isDark ? '#0F172A' : '#E2E8F0',
-            borderColor: isDark ? '#24304D' : '#CBD5E1',
-          },
-        ]}>
-        <Text style={[styles.webTitle, { color: isDark ? '#F8FAFC' : '#0F172A' }]}>
-          Kastamonu Üni. · Kuzeykent Yerleşkesi (Web Görünümü)
-        </Text>
-        <ScrollView contentContainerStyle={styles.webGrid}>
-          {locations.map((loc) => {
-            const active = loc.id === selectedLocationId;
-            const h = hotspotMap.get(loc.id);
-            const total = (h?.lost_count ?? 0) + (h?.found_count ?? 0);
-            return (
-              <Pressable
-                key={loc.id}
-                onPress={() => onSelectLocation(loc.id)}
+  const quickLegend = (
+    <ScrollView
+      horizontal
+      showsHorizontalScrollIndicator={false}
+      contentContainerStyle={styles.legendScroll}>
+      {locations.map((loc, idx) => {
+        const active = loc.id === selectedLocationId;
+        const h = hotspotMap.get(loc.id);
+        const total = (h?.lost_count ?? 0) + (h?.found_count ?? 0);
+        const dotColor =
+          (h?.lost_count ?? 0) > 0
+            ? '#DC2626'
+            : (h?.found_count ?? 0) > 0
+              ? '#059669'
+              : '#2563EB';
+        return (
+          <Pressable
+            key={loc.id}
+            onPress={() => onSelectLocation(loc.id)}
+            style={[
+              styles.legendPill,
+              {
+                backgroundColor: active
+                  ? '#2563EB'
+                  : isDark
+                    ? '#131C31'
+                    : '#FFFFFF',
+                borderColor: active
+                  ? '#2563EB'
+                  : isDark
+                    ? '#24304D'
+                    : '#CBD5E1',
+              },
+            ]}>
+            <View
+              style={[
+                styles.legendNum,
+                { backgroundColor: active ? '#FFFFFF' : dotColor },
+              ]}>
+              <Text
                 style={[
-                  styles.webTile,
-                  {
-                    backgroundColor: active
-                      ? '#2563EB'
-                      : isDark
-                        ? '#131C31'
-                        : '#FFFFFF',
-                    borderColor: active ? '#2563EB' : isDark ? '#24304D' : '#CBD5E1',
-                  },
+                  styles.legendNumText,
+                  { color: active ? '#1D4ED8' : '#FFFFFF' },
                 ]}>
-                <Text style={[styles.webTileZone, { color: active ? '#FFFFFF' : '#2563EB' }]}>
-                  {loc.zone_code} {total > 0 ? `· ${total}` : ''}
-                </Text>
-                <Text
+                {idx + 1}
+              </Text>
+            </View>
+            <Text
+              style={[
+                styles.legendText,
+                { color: active ? '#FFFFFF' : isDark ? '#E2E8F0' : '#0F172A' },
+              ]}>
+              {getShortLabel(loc)}
+              {mode !== 'picker' && total > 0 ? ` (${total})` : ''}
+            </Text>
+          </Pressable>
+        );
+      })}
+    </ScrollView>
+  );
+
+  // Web onizlemede Leaflet WebView yerine temiz numarali bina izgarasi goster
+  if (Platform.OS === 'web') {
+    return (
+      <View style={styles.wrapper}>
+        <View
+          style={[
+            styles.webFallback,
+            {
+              height,
+              backgroundColor: isDark ? '#0F172A' : '#E2E8F0',
+              borderColor: isDark ? '#24304D' : '#CBD5E1',
+            },
+          ]}>
+          <Text style={[styles.webTitle, { color: isDark ? '#F8FAFC' : '#0F172A' }]}>
+            Kastamonu Üni. · Kuzeykent Yerleşkesi (Web Görünümü)
+          </Text>
+          <ScrollView contentContainerStyle={styles.webGrid}>
+            {locations.map((loc, idx) => {
+              const active = loc.id === selectedLocationId;
+              const h = hotspotMap.get(loc.id);
+              const total = (h?.lost_count ?? 0) + (h?.found_count ?? 0);
+              return (
+                <Pressable
+                  key={loc.id}
+                  onPress={() => onSelectLocation(loc.id)}
                   style={[
-                    styles.webTileName,
-                    { color: active ? '#FFFFFF' : isDark ? '#E2E8F0' : '#0F172A' },
-                  ]}
-                  numberOfLines={2}>
-                  {loc.name}
-                </Text>
-              </Pressable>
-            );
-          })}
-        </ScrollView>
+                    styles.webTile,
+                    {
+                      backgroundColor: active
+                        ? '#2563EB'
+                        : isDark
+                          ? '#131C31'
+                          : '#FFFFFF',
+                      borderColor: active ? '#2563EB' : isDark ? '#24304D' : '#CBD5E1',
+                    },
+                  ]}>
+                  <Text style={[styles.webTileZone, { color: active ? '#FFFFFF' : '#2563EB' }]}>
+                    {idx + 1} · {getShortLabel(loc)} {total > 0 ? `(${total})` : ''}
+                  </Text>
+                  <Text
+                    style={[
+                      styles.webTileName,
+                      { color: active ? '#FFFFFF' : isDark ? '#E2E8F0' : '#0F172A' },
+                    ]}
+                    numberOfLines={2}>
+                    {loc.name}
+                  </Text>
+                </Pressable>
+              );
+            })}
+          </ScrollView>
+        </View>
       </View>
     );
   }
 
   return (
-    <View
-      style={[
-        styles.mapContainer,
-        { height, borderColor: isDark ? '#24304D' : '#CBD5E1' },
-      ]}>
-      <WebView
-        source={{ html }}
-        onMessage={handleMessage}
-        originWhitelist={['*']}
-        javaScriptEnabled
-        domStorageEnabled
-        scrollEnabled={false}
-        style={styles.webview}
-      />
+    <View style={styles.wrapper}>
+      <View
+        style={[
+          styles.mapContainer,
+          { height, borderColor: isDark ? '#24304D' : '#CBD5E1' },
+        ]}>
+        <WebView
+          ref={webViewRef as never}
+          source={{ html }}
+          onMessage={handleMessage}
+          originWhitelist={['*']}
+          javaScriptEnabled
+          domStorageEnabled
+          scrollEnabled={false}
+          style={styles.webview}
+        />
+      </View>
+      {quickLegend}
     </View>
   );
 }
 
 const styles = StyleSheet.create({
+  wrapper: {
+    gap: 8,
+  },
   mapContainer: {
     borderRadius: 16,
     borderWidth: 1,
@@ -274,6 +511,35 @@ const styles = StyleSheet.create({
   webview: {
     flex: 1,
     backgroundColor: 'transparent',
+  },
+  legendScroll: {
+    gap: 8,
+    paddingVertical: 2,
+  },
+  legendPill: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 6,
+    borderRadius: 999,
+    borderWidth: 1,
+    paddingVertical: 5,
+    paddingLeft: 5,
+    paddingRight: 10,
+  },
+  legendNum: {
+    width: 20,
+    height: 20,
+    borderRadius: 10,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  legendNumText: {
+    fontSize: 10,
+    fontWeight: '800',
+  },
+  legendText: {
+    fontSize: 11,
+    fontWeight: '700',
   },
   webFallback: {
     borderRadius: 16,
