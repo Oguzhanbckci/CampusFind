@@ -1,0 +1,9 @@
+# Faz 4 (Hafta 8) - V2 Gorsel Benzerlik (CLIP / MobileNetV3) Bagimliliklari
+# V1 gelistirme asamasinda kurulmaz; backend hafif ve hizli tutulur.
+# Hugging Face Spaces (Free CPU - 16 GB RAM) veya lokal V2 testi icin:
+#   pip install -r requirements-v2-ai.txt
+
+# torch
+# open-clip-torch
+# pillow
+# numpy

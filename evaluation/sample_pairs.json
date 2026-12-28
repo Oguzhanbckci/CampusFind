@@ -1,0 +1,137 @@
+[
+  {
+    "id": "pair_001",
+    "label": "positive",
+    "scenario": "Aynı eşya, Bilgehan Bilgili Merkez Kütüphanesi, 1 gün fark",
+    "lost_item": {
+      "type": "LOST",
+      "title": "Siyah JBL kulaklık kaybettim",
+      "description": "Bluetooth kulak üstü kulaklık, kutusuz",
+      "main_category": "elektronik",
+      "sub_category": "kulaklik",
+      "color": "siyah",
+      "brand": "JBL",
+      "location": { "name": "Bilgehan Bilgili Merkez Kütüphanesi", "latitude": 41.42465, "longitude": 33.77045 },
+      "event_date": "2026-12-20"
+    },
+    "found_item": {
+      "type": "FOUND",
+      "title": "Kütüphanede siyah kablosuz kulaklık buldum",
+      "description": "Sessiz çalışma salonunda masa üzerinde bulundu",
+      "main_category": "elektronik",
+      "sub_category": "kulaklik",
+      "color": "siyah",
+      "brand": "JBL",
+      "location": { "name": "Bilgehan Bilgili Merkez Kütüphanesi", "latitude": 41.42465, "longitude": 33.77045 },
+      "event_date": "2026-12-21"
+    }
+  },
+  {
+    "id": "pair_002",
+    "label": "positive",
+    "scenario": "Bulan kişi markayı bilmiyor (dinamik normalizasyon)",
+    "lost_item": {
+      "type": "LOST",
+      "title": "Beyaz AirPods Pro kutusu",
+      "description": "Kılıfı yok, sol kulaklık içinde",
+      "main_category": "elektronik",
+      "sub_category": "kulaklik",
+      "color": "beyaz",
+      "brand": "Apple",
+      "location": { "name": "Merkezi Yemekhane ve Sosyal Tesisler", "latitude": 41.42485, "longitude": 33.77145 },
+      "event_date": "2026-12-18"
+    },
+    "found_item": {
+      "type": "FOUND",
+      "title": "Yemekhanede beyaz kablosuz kulaklık kutusu",
+      "description": "Çıkış kapısı yakınında bulundu",
+      "main_category": "elektronik",
+      "sub_category": "kulaklik",
+      "color": "beyaz",
+      "brand": null,
+      "location": { "name": "Merkezi Yemekhane ve Sosyal Tesisler", "latitude": 41.42485, "longitude": 33.77145 },
+      "event_date": "2026-12-18"
+    }
+  },
+  {
+    "id": "pair_003",
+    "label": "negative_hard",
+    "scenario": "Zor negatif: aynı renk, aynı bina, aynı gün ama farklı ana kategori",
+    "lost_item": {
+      "type": "LOST",
+      "title": "Siyah deri cüzdan",
+      "description": "İçinde Kastamonu Üniversitesi öğrenci kartı vardı",
+      "main_category": "kisisel",
+      "sub_category": "cuzdan",
+      "color": "siyah",
+      "brand": null,
+      "location": { "name": "Bilgehan Bilgili Merkez Kütüphanesi", "latitude": 41.42465, "longitude": 33.77045 },
+      "event_date": "2026-12-20"
+    },
+    "found_item": {
+      "type": "FOUND",
+      "title": "Siyah kulaklık bulundu",
+      "description": "Masada bırakılmış",
+      "main_category": "elektronik",
+      "sub_category": "kulaklik",
+      "color": "siyah",
+      "brand": null,
+      "location": { "name": "Bilgehan Bilgili Merkez Kütüphanesi", "latitude": 41.42465, "longitude": 33.77045 },
+      "event_date": "2026-12-20"
+    }
+  },
+  {
+    "id": "pair_004",
+    "label": "positive",
+    "scenario": "Yakın renk ve komşu bina (Haversine mesafe testi)",
+    "lost_item": {
+      "type": "LOST",
+      "title": "Koyu gri Stanley termos",
+      "description": "750 ml çelik termos",
+      "main_category": "diger",
+      "sub_category": "matara_termos",
+      "color": "koyu_gri",
+      "brand": "Stanley",
+      "location": { "name": "Bilgehan Bilgili Merkez Kütüphanesi", "latitude": 41.42465, "longitude": 33.77045 },
+      "event_date": "2026-12-19"
+    },
+    "found_item": {
+      "type": "FOUND",
+      "title": "Siyah termos bulundu",
+      "description": "Mühendislik ve Mimarlık Fakültesi girişinde bankta duruyordu",
+      "main_category": "diger",
+      "sub_category": "matara_termos",
+      "color": "siyah",
+      "brand": "Stanley",
+      "location": { "name": "Mühendislik ve Mimarlık Fakültesi", "latitude": 41.42580, "longitude": 33.77130 },
+      "event_date": "2026-12-20"
+    }
+  },
+  {
+    "id": "pair_005",
+    "label": "negative",
+    "scenario": "Aynı alt kategori ama farklı renk ve uzak konum (Spor ↔ MYO)",
+    "lost_item": {
+      "type": "LOST",
+      "title": "Mavi sırt çantası",
+      "description": "Spor kıyafetleri vardı",
+      "main_category": "canta_giyim",
+      "sub_category": "sirt_cantasi",
+      "color": "mavi",
+      "brand": "Nike",
+      "location": { "name": "Ay Yıldız Spor ve Yaşam Merkezi", "latitude": 41.42720, "longitude": 33.77240 },
+      "event_date": "2026-12-10"
+    },
+    "found_item": {
+      "type": "FOUND",
+      "title": "Kırmızı sırt çantası bulundu",
+      "description": "Kastamonu MYO kantininde unutulmuş",
+      "main_category": "canta_giyim",
+      "sub_category": "sirt_cantasi",
+      "color": "kirmizi",
+      "brand": "Eastpak",
+      "location": { "name": "Kastamonu Meslek Yüksekokulu (MYO)", "latitude": 41.42090, "longitude": 33.77030 },
+      "event_date": "2026-12-24"
+    }
+  }
+]

@@ -1,0 +1,450 @@
+import { Ionicons } from '@expo/vector-icons';
+import { Image } from 'expo-image';
+import { useLocalSearchParams, useRouter } from 'expo-router';
+import { useCallback, useEffect, useState } from 'react';
+import {
+  ActivityIndicator,
+  Pressable,
+  ScrollView,
+  StyleSheet,
+  Text,
+  TextInput,
+  View,
+  useColorScheme,
+} from 'react-native';
+
+import { MatchCard } from '@/components/matching/MatchCard';
+import { CATEGORY_TAXONOMY, COLORS } from '@/constants/taxonomy';
+import { useAuth } from '@/context/AuthContext';
+import { useNotifications } from '@/context/NotificationsContext';
+import {
+  createClaim,
+  fetchItemById,
+  fetchItemMatches,
+  rematchItem,
+  updateItemStatus,
+} from '@/services/api';
+import type { ItemMatchRecord, ItemRecord } from '@/types/api.types';
+
+export default function ItemDetailScreen() {
+  const isDark = useColorScheme() === 'dark';
+  const router = useRouter();
+  const params = useLocalSearchParams<{ id?: string | string[] }>();
+  const itemId = Array.isArray(params.id) ? params.id[0] : params.id;
+  const { session, profile, isAuthenticated } = useAuth();
+  const { refreshNotifications } = useNotifications();
+
+  const [item, setItem] = useState<ItemRecord | null>(null);
+  const [matches, setMatches] = useState<ItemMatchRecord[]>([]);
+  const [loading, setLoading] = useState(true);
+  const [loadingMatches, setLoadingMatches] = useState(false);
+  const [rematching, setRematching] = useState(false);
+  const [updating, setUpdating] = useState(false);
+  const [claimAnswer, setClaimAnswer] = useState('');
+  const [submittingClaim, setSubmittingClaim] = useState(false);
+  const [errorMessage, setErrorMessage] = useState<string | null>(null);
+
+  const palette = isDark
+    ? {
+        bg: '#0B1120',
+        card: '#131C31',
+        border: '#24304D',
+        text: '#F8FAFC',
+        muted: '#94A3B8',
+        primary: '#3B82F6',
+        inputBg: '#0F172A',
+        lostBg: '#450A0A',
+        lostText: '#FCA5A5',
+        foundBg: '#064E3B',
+        foundText: '#6EE7B7',
+        lockBg: '#312E81',
+        lockText: '#C7D2FE',
+        neutralBg: '#1E293B',
+        neutralText: '#CBD5E1',
+      }
+    : {
+        bg: '#F1F5F9',
+        card: '#FFFFFF',
+        border: '#E2E8F0',
+        text: '#0F172A',
+        muted: '#475569',
+        primary: '#2563EB',
+        inputBg: '#F8FAFC',
+        lostBg: '#FEE2E2',
+        lostText: '#991B1B',
+        foundBg: '#DCFCE7',
+        foundText: '#166534',
+        lockBg: '#EEF2FF',
+        lockText: '#3730A3',
+        neutralBg: '#E2E8F0',
+        neutralText: '#334155',
+      };
+
+  const loadMatches = useCallback(async (id: string) => {
+    setLoadingMatches(true);
+    try {
+      setMatches(await fetchItemMatches(id));
+    } catch {
+      // Sessizce gec
+    } finally {
+      setLoadingMatches(false);
+    }
+  }, []);
+
+  const loadDetail = useCallback(async () => {
+    if (!itemId) {
+      setErrorMessage('Geçersiz ilan kimliği.');
+      setLoading(false);
+      return;
+    }
+    setLoading(true);
+    setErrorMessage(null);
+    try {
+      const data = await fetchItemById(itemId);
+      setItem(data);
+      await loadMatches(itemId);
+    } catch (err) {
+      setErrorMessage(err instanceof Error ? err.message : 'İlan detayı yüklenemedi.');
+    } finally {
+      setLoading(false);
+    }
+  }, [itemId, loadMatches]);
+
+  useEffect(() => {
+    void loadDetail();
+  }, [loadDetail]);
+
+  async function handleRematch() {
+    if (!item || !session?.access_token) return;
+    setRematching(true);
+    setErrorMessage(null);
+    try {
+      setMatches(await rematchItem(session.access_token, item.id));
+      await refreshNotifications(true);
+    } catch (err) {
+      setErrorMessage(err instanceof Error ? err.message : 'Yeniden eşleştirme başarısız.');
+    } finally {
+      setRematching(false);
+    }
+  }
+
+  async function handleDirectClaim() {
+    if (!item) return;
+    if (!session?.access_token) {
+      router.push('/auth');
+      return;
+    }
+    if (item.has_verification_question && !claimAnswer.trim()) {
+      setErrorMessage('Lütfen doğrulama sorusunu yanıtla.');
+      return;
+    }
+    setSubmittingClaim(true);
+    setErrorMessage(null);
+    try {
+      const claim = await createClaim(session.access_token, {
+        found_item_id: item.id,
+        verification_answer: claimAnswer.trim() || null,
+      });
+      setClaimAnswer('');
+      router.push(`/claims/${claim.id}`);
+    } catch (err) {
+      setErrorMessage(err instanceof Error ? err.message : 'Talep gönderilemedi.');
+    } finally {
+      setSubmittingClaim(false);
+    }
+  }
+
+  async function handleClaimFromMatch(match: ItemMatchRecord) {
+    if (!session?.access_token) {
+      router.push('/auth');
+      return;
+    }
+    const foundCounterpart =
+      item?.type === 'FOUND' ? item : match.counterpart_item;
+    if (foundCounterpart?.has_verification_question && item?.type === 'LOST') {
+      router.push(`/items/${foundCounterpart.id}`);
+      return;
+    }
+    setSubmittingClaim(true);
+    setErrorMessage(null);
+    try {
+      const claim = await createClaim(session.access_token, {
+        match_id: match.id,
+        verification_answer: claimAnswer.trim() || null,
+      });
+      router.push(`/claims/${claim.id}`);
+    } catch (err) {
+      setErrorMessage(err instanceof Error ? err.message : 'Talep oluşturulamadı.');
+    } finally {
+      setSubmittingClaim(false);
+    }
+  }
+
+  async function handleToggleStatus() {
+    if (!item || !session?.access_token) return;
+    const nextStatus = item.status === 'RESOLVED' ? 'ACTIVE' : 'RESOLVED';
+    setUpdating(true);
+    setErrorMessage(null);
+    try {
+      const updated = await updateItemStatus(session.access_token, item.id, nextStatus);
+      setItem(updated);
+      if (nextStatus === 'ACTIVE') {
+        await loadMatches(item.id);
+        await refreshNotifications(true);
+      }
+    } catch (err) {
+      setErrorMessage(err instanceof Error ? err.message : 'Durum güncellenemedi.');
+    } finally {
+      setUpdating(false);
+    }
+  }
+
+  if (loading) {
+    return (
+      <View style={[styles.center, { backgroundColor: palette.bg }]}>
+        <ActivityIndicator size="large" color={palette.primary} />
+      </View>
+    );
+  }
+
+  if (!item) {
+    return (
+      <View style={[styles.center, { backgroundColor: palette.bg, padding: 20 }]}>
+        <Text style={[styles.errorText, { color: palette.lostText }]}>
+          {errorMessage ?? 'İlan bulunamadı.'}
+        </Text>
+      </View>
+    );
+  }
+
+  const isOwner = Boolean(profile?.id && profile.id === item.user_id);
+  const isLost = item.type === 'LOST';
+  const catDef = CATEGORY_TAXONOMY[item.main_category];
+  const mainLabel = catDef?.label ?? item.main_category;
+  const subLabel =
+    (item.sub_category && catDef?.subcategories[item.sub_category]) || item.sub_category;
+  const colorLabel = item.color ? COLORS[item.color] ?? item.color : null;
+
+  return (
+    <ScrollView
+      style={[styles.container, { backgroundColor: palette.bg }]}
+      contentContainerStyle={styles.scrollContent}>
+      <View style={[styles.heroImageWrap, { backgroundColor: palette.card, borderColor: palette.border }]}>
+        {item.photo_url ? (
+          <Image source={{ uri: item.photo_url }} style={styles.heroImage} contentFit="cover" transition={150} />
+        ) : (
+          <View style={styles.heroPlaceholder}>
+            <Ionicons name={isLost ? 'search-outline' : 'gift-outline'} size={44} color={palette.muted} />
+            <Text style={[styles.heroPlaceholderText, { color: palette.muted }]}>Fotoğraf eklenmedi</Text>
+          </View>
+        )}
+      </View>
+
+      <View style={[styles.card, { backgroundColor: palette.card, borderColor: palette.border }]}>
+        <View style={styles.badgeRow}>
+          <View style={[styles.badge, { backgroundColor: isLost ? palette.lostBg : palette.foundBg }]}>
+            <Text style={[styles.badgeText, { color: isLost ? palette.lostText : palette.foundText }]}>
+              {isLost ? 'KAYIP' : 'BULUNDU'}
+            </Text>
+          </View>
+          <View
+            style={[
+              styles.badge,
+              { backgroundColor: item.status === 'ACTIVE' ? palette.foundBg : palette.neutralBg },
+            ]}>
+            <Text
+              style={[
+                styles.badgeText,
+                { color: item.status === 'ACTIVE' ? palette.foundText : palette.neutralText },
+              ]}>
+              {item.status === 'ACTIVE' ? 'AKTİF' : item.status === 'RESOLVED' ? 'ÇÖZÜLDÜ' : 'TALEP VAR'}
+            </Text>
+          </View>
+        </View>
+
+        <Text style={[styles.title, { color: palette.text }]}>{item.title}</Text>
+        {item.description && <Text style={[styles.description, { color: palette.muted }]}>{item.description}</Text>}
+
+        <View style={[styles.detailGrid, { borderTopColor: palette.border }]}>
+          <DetailRow label="Kategori" value={subLabel ? `${mainLabel} / ${subLabel}` : mainLabel} text={palette.text} muted={palette.muted} />
+          <DetailRow label="Renk" value={colorLabel ?? 'Belirtilmedi'} text={palette.text} muted={palette.muted} />
+          <DetailRow label="Marka" value={item.brand ?? 'Belirtilmedi'} text={palette.text} muted={palette.muted} />
+          <DetailRow label="Kuzeykent Binası" value={item.location?.name ?? 'Belirtilmedi'} text={palette.text} muted={palette.muted} />
+          <DetailRow label="Olay Tarihi" value={item.event_date} text={palette.text} muted={palette.muted} />
+          <DetailRow
+            label="İlan Sahibi"
+            value={
+              item.owner
+                ? `${item.owner.full_name}${item.owner.is_campus_verified ? ' (Kastamonu Üni. Onaylı)' : ''}`
+                : 'Kampüs Kullanıcısı'
+            }
+            text={palette.text}
+            muted={palette.muted}
+          />
+        </View>
+      </View>
+
+      {item.type === 'FOUND' && item.status !== 'RESOLVED' && !isOwner && (
+        <View style={[styles.card, { backgroundColor: palette.card, borderColor: '#059669' }]}>
+          <View style={styles.phaseRow}>
+            <Ionicons name="shield-checkmark-outline" size={20} color="#059669" />
+            <Text style={[styles.sectionTitle, { color: palette.text }]}>
+              Bu Benim Eşyam (Doğrula)
+            </Text>
+          </View>
+          {item.has_verification_question && (
+            <>
+              <View style={[styles.questionBox, { backgroundColor: palette.lockBg }]}>
+                <Text style={[styles.lockTitle, { color: palette.lockText }]}>
+                  Gizli Doğrulama Sorusu:
+                </Text>
+                <Text style={[styles.lockText, { color: palette.lockText }]}>
+                  {item.verification_question}
+                </Text>
+              </View>
+              <TextInput
+                value={claimAnswer}
+                onChangeText={setClaimAnswer}
+                placeholder="Sahipliğini kanıtlayan yanıtını yaz..."
+                placeholderTextColor={palette.muted}
+                style={[styles.input, { backgroundColor: palette.inputBg, borderColor: palette.border, color: palette.text }]}
+              />
+            </>
+          )}
+          <Pressable
+            onPress={() => void handleDirectClaim()}
+            disabled={submittingClaim}
+            style={[styles.claimBtn, { opacity: submittingClaim ? 0.7 : 1 }]}>
+            {submittingClaim ? (
+              <ActivityIndicator color="#FFFFFF" />
+            ) : (
+              <Text style={styles.ownerButtonText}>Sahiplik Talebi Gönder</Text>
+            )}
+          </Pressable>
+        </View>
+      )}
+
+      {item.has_verification_question && isOwner && (
+        <View style={[styles.lockCard, { backgroundColor: palette.lockBg }]}>
+          <Ionicons name="lock-closed-outline" size={20} color={palette.lockText} />
+          <View style={{ flex: 1, gap: 4 }}>
+            <Text style={[styles.lockTitle, { color: palette.lockText }]}>Sahiplik Doğrulama Sorun</Text>
+            <Text style={[styles.lockText, { color: palette.lockText }]}>{item.verification_question}</Text>
+          </View>
+        </View>
+      )}
+
+      <View style={styles.matchesSection}>
+        <View style={styles.matchesHeaderRow}>
+          <View style={styles.phaseRow}>
+            <Ionicons name="sparkles" size={18} color={palette.primary} />
+            <Text style={[styles.sectionTitle, { color: palette.text }]}>
+              Otomatik Eşleşmeler ({matches.length})
+            </Text>
+          </View>
+          {isAuthenticated && (
+            <Pressable
+              onPress={() => void handleRematch()}
+              disabled={rematching}
+              style={[styles.rematchBtn, { borderColor: palette.primary }]}>
+              {rematching ? (
+                <ActivityIndicator size="small" color={palette.primary} />
+              ) : (
+                <Text style={[styles.rematchText, { color: palette.primary }]}>Yeniden Tara</Text>
+              )}
+            </Pressable>
+          )}
+        </View>
+
+        {loadingMatches ? (
+          <View style={[styles.card, { backgroundColor: palette.card, borderColor: palette.border, alignItems: 'center' }]}>
+            <ActivityIndicator color={palette.primary} />
+          </View>
+        ) : matches.length === 0 ? (
+          <View style={[styles.card, { backgroundColor: palette.card, borderColor: palette.border }]}>
+            <Text style={[styles.description, { color: palette.muted }]}>
+              Şu an %55 ve üzeri eşleşme bulunamadı. Karşı tipte yeni bir ilan açıldığında otomatik taranır.
+            </Text>
+          </View>
+        ) : (
+          matches.map((match) => (
+            <MatchCard
+              key={match.id}
+              match={match}
+              onInspect={(targetId) => router.push(`/items/${targetId}`)}
+              onClaim={item.status !== 'RESOLVED' ? (m) => void handleClaimFromMatch(m) : undefined}
+            />
+          ))
+        )}
+      </View>
+
+      {errorMessage && (
+        <View style={[styles.lockCard, { backgroundColor: palette.lostBg }]}>
+          <Text style={[styles.errorText, { color: palette.lostText }]}>{errorMessage}</Text>
+        </View>
+      )}
+
+      {isOwner && (
+        <Pressable
+          onPress={() => void handleToggleStatus()}
+          disabled={updating}
+          style={[
+            styles.ownerButton,
+            { backgroundColor: item.status === 'RESOLVED' ? palette.primary : '#059669', opacity: updating ? 0.7 : 1 },
+          ]}>
+          {updating ? (
+            <ActivityIndicator color="#FFFFFF" />
+          ) : (
+            <Text style={styles.ownerButtonText}>
+              {item.status === 'RESOLVED' ? 'İlanı Tekrar Aktif Yap' : 'Teslim Edildi / Çözüldü İşaretle'}
+            </Text>
+          )}
+        </Pressable>
+      )}
+    </ScrollView>
+  );
+}
+
+function DetailRow({ label, value, text, muted }: { label: string; value: string; text: string; muted: string }) {
+  return (
+    <View style={styles.detailRow}>
+      <Text style={[styles.detailLabel, { color: muted }]}>{label}</Text>
+      <Text style={[styles.detailValue, { color: text }]}>{value}</Text>
+    </View>
+  );
+}
+
+const styles = StyleSheet.create({
+  container: { flex: 1 },
+  scrollContent: { padding: 16, gap: 14, paddingBottom: 36 },
+  center: { flex: 1, alignItems: 'center', justifyContent: 'center' },
+  heroImageWrap: { borderRadius: 16, borderWidth: 1, overflow: 'hidden', height: 230 },
+  heroImage: { width: '100%', height: '100%' },
+  heroPlaceholder: { flex: 1, alignItems: 'center', justifyContent: 'center', gap: 8 },
+  heroPlaceholderText: { fontSize: 13, fontWeight: '600' },
+  card: { borderRadius: 16, borderWidth: 1, padding: 16, gap: 10 },
+  badgeRow: { flexDirection: 'row', gap: 8 },
+  badge: { paddingHorizontal: 10, paddingVertical: 4, borderRadius: 999 },
+  badgeText: { fontSize: 11, fontWeight: '700' },
+  title: { fontSize: 21, fontWeight: '800' },
+  description: { fontSize: 14, lineHeight: 20 },
+  detailGrid: { borderTopWidth: 1, paddingTop: 10, gap: 8 },
+  detailRow: { flexDirection: 'row', justifyContent: 'space-between', gap: 12 },
+  detailLabel: { fontSize: 13 },
+  detailValue: { fontSize: 13, fontWeight: '600', flexShrink: 1, textAlign: 'right' },
+  questionBox: { borderRadius: 10, padding: 10, gap: 2 },
+  input: { borderRadius: 10, borderWidth: 1, paddingHorizontal: 12, paddingVertical: 10, fontSize: 14 },
+  claimBtn: { backgroundColor: '#059669', borderRadius: 12, paddingVertical: 13, alignItems: 'center' },
+  lockCard: { borderRadius: 14, padding: 14, flexDirection: 'row', alignItems: 'flex-start', gap: 10 },
+  lockTitle: { fontSize: 13, fontWeight: '700' },
+  lockText: { fontSize: 13, lineHeight: 19 },
+  matchesSection: { gap: 10 },
+  matchesHeaderRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 10 },
+  phaseRow: { flexDirection: 'row', alignItems: 'center', gap: 6 },
+  sectionTitle: { fontSize: 16, fontWeight: '800' },
+  rematchBtn: { borderRadius: 999, borderWidth: 1, paddingHorizontal: 12, paddingVertical: 6, minWidth: 96, alignItems: 'center' },
+  rematchText: { fontSize: 12, fontWeight: '700' },
+  errorText: { fontSize: 14, fontWeight: '600' },
+  ownerButton: { borderRadius: 12, paddingVertical: 14, alignItems: 'center' },
+  ownerButtonText: { color: '#FFFFFF', fontSize: 14, fontWeight: '700' },
+});
