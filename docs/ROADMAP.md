@@ -27,7 +27,7 @@ Tamamlanan adımlar `[x]` ile işaretlenir. Kapsam şişmesini önlemek için **
 - [x] `matches` ve `notifications` tablolarına otomatik kayıt yazma + bildirim merkezi API'leri (`GET /unread-count`, `PATCH /{id}/read`, `POST /read-all`)
 - [x] İlan Detay ekranında **Açıklanabilir Eşleşme Kartı** (`MatchCard.tsx` + `score_breakdown` çubukları)
 - [x] Supabase Realtime + 12 sn yedek yoklama + uygulama içi canlı banner (`SmartAlertBanner`) + yerel bildirim (`expo-notifications`) ve `Bildirimler` sekmesi
-- [ ] **Ara Sunum Milestone (Canlı Test):** iPhone + Android Emülatör üzerinde birinden Kayıp, diğerinden Bulundu ilanı açıp `%75+` bildirim düştüğünü doğrula
+- [x] **Ara Sunum Milestone (Canlı Test):** iPhone + PC Web üzerinde birinden Kayıp, diğerinden Bulundu ilanı açıp `%75+` bildirim düştüğünü doğrula
 
 ## Faz 3: Güvenli Doğrulama, Sohbet, Harita ve İstatistik (Hafta 6–7)
 - [x] Kastamonu Üniversitesi — Kuzeykent Yerleşkesi (15 bina) seed + otomatik senkronizasyon + `@kastamonu.edu.tr` rozeti

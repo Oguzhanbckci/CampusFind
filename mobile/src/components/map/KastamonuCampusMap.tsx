@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef } from 'react';
+import { createElement, useEffect, useMemo, useRef } from 'react';
 import { Platform, Pressable, ScrollView, StyleSheet, Text, View, useColorScheme } from 'react-native';
 import { WebView, type WebViewMessageEvent } from 'react-native-webview';
 
@@ -260,10 +260,22 @@ function buildLeafletHtml(
 
       marker.on('click', function() {
         window.selectCampusMarker(m.id, true);
+        const msg = JSON.stringify({ type: 'SELECT_LOCATION', id: m.id });
         if (window.ReactNativeWebView) {
-          window.ReactNativeWebView.postMessage(JSON.stringify({ type: 'SELECT_LOCATION', id: m.id }));
+          window.ReactNativeWebView.postMessage(msg);
+        } else if (window.parent && window.parent !== window) {
+          window.parent.postMessage(msg, '*');
         }
       });
+    });
+
+    window.addEventListener('message', function(ev) {
+      try {
+        const data = typeof ev.data === 'string' ? JSON.parse(ev.data) : ev.data;
+        if (data && data.type === 'FOCUS_LOCATION') {
+          window.selectCampusMarker(data.id, true);
+        }
+      } catch (e) {}
     });
 
     let activeId = null;
@@ -326,6 +338,7 @@ export function KastamonuCampusMap({
 }: KastamonuCampusMapProps) {
   const isDark = useColorScheme() === 'dark';
   const webViewRef = useRef<WebView<{}>>(null);
+  const iframeRef = useRef<{ contentWindow?: { postMessage: (msg: string, targetOrigin: string) => void } | null } | null>(null);
   const initialSelectedRef = useRef<number | null>(selectedLocationId);
 
   const hotspotMap = useMemo(
@@ -333,19 +346,52 @@ export function KastamonuCampusMap({
     [hotspots]
   );
 
-  // Secim degistiginde WebView'i bastan yukleme; sadece pin vurgusunu ve odaklanmayi JS ile guncelle
+  // Secim degistiginde haritayi bastan yukleme; sadece pin vurgusunu ve odaklanmayi JS ile guncelle
   const html = useMemo(
     () => buildLeafletHtml(locations, initialSelectedRef.current, hotspots, mode),
     [locations, hotspots, mode]
   );
 
   useEffect(() => {
-    if (Platform.OS === 'web') return;
+    if (Platform.OS === 'web') {
+      iframeRef.current?.contentWindow?.postMessage(
+        JSON.stringify({ type: 'FOCUS_LOCATION', id: selectedLocationId }),
+        '*'
+      );
+      return;
+    }
     const idExpr = selectedLocationId !== null ? String(selectedLocationId) : 'null';
     webViewRef.current?.injectJavaScript(
       `window.selectCampusMarker && window.selectCampusMarker(${idExpr}, true); true;`
     );
   }, [selectedLocationId]);
+
+  useEffect(() => {
+    if (Platform.OS !== 'web' || typeof window === 'undefined') return;
+    const listener = (ev: { data?: unknown }) => {
+      try {
+        const parsed = (typeof ev.data === 'string' ? JSON.parse(ev.data) : ev.data) as {
+          type?: string;
+          id?: number;
+        } | null;
+        if (parsed?.type === 'SELECT_LOCATION' && typeof parsed.id === 'number') {
+          onSelectLocation(parsed.id);
+        }
+      } catch {
+        // Gecersiz mesaji yoksay
+      }
+    };
+    (window as unknown as { addEventListener: (t: string, cb: typeof listener) => void }).addEventListener(
+      'message',
+      listener
+    );
+    return () => {
+      (window as unknown as { removeEventListener: (t: string, cb: typeof listener) => void }).removeEventListener(
+        'message',
+        listener
+      );
+    };
+  }, [onSelectLocation]);
 
   function handleMessage(event: WebViewMessageEvent) {
     try {
@@ -419,58 +465,23 @@ export function KastamonuCampusMap({
     </ScrollView>
   );
 
-  // Web onizlemede Leaflet WebView yerine temiz numarali bina izgarasi goster
+  // Web tarayicida da ayni interaktif Leaflet OpenStreetMap haritasini iframe ile goster
   if (Platform.OS === 'web') {
     return (
       <View style={styles.wrapper}>
         <View
           style={[
-            styles.webFallback,
-            {
-              height,
-              backgroundColor: isDark ? '#0F172A' : '#E2E8F0',
-              borderColor: isDark ? '#24304D' : '#CBD5E1',
-            },
+            styles.mapContainer,
+            { height, borderColor: isDark ? '#24304D' : '#CBD5E1' },
           ]}>
-          <Text style={[styles.webTitle, { color: isDark ? '#F8FAFC' : '#0F172A' }]}>
-            Kastamonu Üni. · Kuzeykent Yerleşkesi (Web Görünümü)
-          </Text>
-          <ScrollView contentContainerStyle={styles.webGrid}>
-            {locations.map((loc, idx) => {
-              const active = loc.id === selectedLocationId;
-              const h = hotspotMap.get(loc.id);
-              const total = (h?.lost_count ?? 0) + (h?.found_count ?? 0);
-              return (
-                <Pressable
-                  key={loc.id}
-                  onPress={() => onSelectLocation(loc.id)}
-                  style={[
-                    styles.webTile,
-                    {
-                      backgroundColor: active
-                        ? '#2563EB'
-                        : isDark
-                          ? '#131C31'
-                          : '#FFFFFF',
-                      borderColor: active ? '#2563EB' : isDark ? '#24304D' : '#CBD5E1',
-                    },
-                  ]}>
-                  <Text style={[styles.webTileZone, { color: active ? '#FFFFFF' : '#2563EB' }]}>
-                    {idx + 1} · {getShortLabel(loc)} {total > 0 ? `(${total})` : ''}
-                  </Text>
-                  <Text
-                    style={[
-                      styles.webTileName,
-                      { color: active ? '#FFFFFF' : isDark ? '#E2E8F0' : '#0F172A' },
-                    ]}
-                    numberOfLines={2}>
-                    {loc.name}
-                  </Text>
-                </Pressable>
-              );
-            })}
-          </ScrollView>
+          {createElement('iframe', {
+            ref: iframeRef,
+            srcDoc: html,
+            title: 'Kastamonu Üniversitesi Kuzeykent Haritası',
+            style: { width: '100%', height: '100%', border: '0', display: 'block' },
+          })}
         </View>
+        {quickLegend}
       </View>
     );
   }

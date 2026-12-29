@@ -1,6 +1,7 @@
 import 'react-native-url-polyfill/auto';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { createClient, type SupabaseClient } from '@supabase/supabase-js';
+import { Platform } from 'react-native';
 
 const rawSupabaseUrl = process.env.EXPO_PUBLIC_SUPABASE_URL?.trim() ?? '';
 const supabaseAnonKey = process.env.EXPO_PUBLIC_SUPABASE_ANON_KEY?.trim() ?? '';
@@ -20,12 +21,52 @@ const supabaseUrl = normalizeSupabaseUrl(rawSupabaseUrl);
 export const isSupabaseConfigured: boolean =
   !looksLikePlaceholder(supabaseUrl) && !looksLikePlaceholder(supabaseAnonKey);
 
+const isWebServerRender = Platform.OS === 'web' && typeof window === 'undefined';
+
+const ssrSafeStorage = {
+  getItem: async (key: string): Promise<string | null> => {
+    if (isWebServerRender) return null;
+    if (Platform.OS === 'web') {
+      try {
+        return window.localStorage.getItem(key);
+      } catch {
+        return null;
+      }
+    }
+    return AsyncStorage.getItem(key);
+  },
+  setItem: async (key: string, value: string): Promise<void> => {
+    if (isWebServerRender) return;
+    if (Platform.OS === 'web') {
+      try {
+        window.localStorage.setItem(key, value);
+      } catch {
+        // Tarayici depolama kisitliysa yoksay
+      }
+      return;
+    }
+    await AsyncStorage.setItem(key, value);
+  },
+  removeItem: async (key: string): Promise<void> => {
+    if (isWebServerRender) return;
+    if (Platform.OS === 'web') {
+      try {
+        window.localStorage.removeItem(key);
+      } catch {
+        // Tarayici depolama kisitliysa yoksay
+      }
+      return;
+    }
+    await AsyncStorage.removeItem(key);
+  },
+};
+
 export const supabase: SupabaseClient | null = isSupabaseConfigured
   ? createClient(supabaseUrl, supabaseAnonKey, {
       auth: {
-        storage: AsyncStorage,
-        autoRefreshToken: true,
-        persistSession: true,
+        storage: ssrSafeStorage,
+        autoRefreshToken: !isWebServerRender,
+        persistSession: !isWebServerRender,
         detectSessionInUrl: false,
       },
     })

@@ -3,14 +3,15 @@ title: CampusFind API
 emoji: 🔎
 colorFrom: blue
 colorTo: indigo
-sdk: docker
-app_port: 7860
+sdk: gradio
+sdk_version: "5.20.0"
+app_file: app.py
 pinned: false
 ---
 
 # CampusFind API — Kastamonu Üniversitesi Kuzeykent Yerleşkesi
 
-Kayıp Eşya Eşleştirme ve Akıllı Bildirim Sistemi'nin FastAPI backend servisidir.
+Kayıp Eşya Eşleştirme ve Akıllı Bildirim Sistemi'nin FastAPI + Gradio backend servisidir.
 
 - Sağlık kontrolü: `GET /health`
 - Swagger UI: `GET /docs`

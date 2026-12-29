@@ -1,16 +1,15 @@
-# Hugging Face Spaces 0 TL Bulut Deploy Rehberi
+# Hugging Face Spaces 0 TL Bulut Deploy Rehberi (Gradio SDK)
 
-Bu rehber, **CampusFind** FastAPI backend servisini bilgisayarın kapalıyken veya okulda (`eduroam` / LTE) IP adresi değiştiğinde bile **7/24 ücretsiz (0 TL, kredi kartı gerektirmez)** çalıştırmak için **Hugging Face Spaces (Docker, CPU Basic — 16 GB RAM)** üzerine yükleme adımlarını anlatır.
+Ücretsiz Hugging Face hesaplarında **Docker** kilitli olabildiğinden, bu rehber açık ve ücretsiz olan **Gradio SDK** (`CPU basic · 2 vCPU · 16 GB · FREE`, kredi kartı gerektirmez) üzerinden FastAPI backend'imizi **7/24** yayına almayı anlatır. Gradio zaten FastAPI üzerinde çalıştığı için `/health`, `/docs`, `/api/v1/*` ve `/api/v2/*` uç noktalarının tamamı **hiç değişmeden** çalışır.
 
 ---
 
 ## 1. Ücretsiz Space Oluşturma
-1. https://huggingface.co adresinde ücretsiz hesap aç (veya giriş yap).
+1. https://huggingface.co adresinde ücretsiz hesap aç / giriş yap.
 2. Sağ üstten **New Space** tıkla.
 3. Ayarları şu şekilde seç:
    - **Space name:** `campusfind-api`
-   - **License:** `mit`
-   - **Select the Space SDK:** **Docker** → **Blank**
+   - **Space SDK:** **Gradio** → **Blank**
    - **Space hardware:** **CPU basic · 2 vCPU · 16 GB · FREE**
    - **Visibility:** `Public` (veya `Private`)
 4. **Create Space** butonuna tıkla.
@@ -18,7 +17,7 @@ Bu rehber, **CampusFind** FastAPI backend servisini bilgisayarın kapalıyken ve
 ---
 
 ## 2. Gizli Değişkenleri (Secrets) Tanımlama
-Space sayfasında **Settings → Variables and secrets → New secret** bölümüne git ve **yalnızca kendi `backend/.env` dosyanın değerlerini** ekle *(hiçbir yere açık yazma / commit etme)*:
+Space sayfasında **Settings → Variables and secrets → New secret** bölümüne git ve `backend/.env` dosyanındaki şu 2 değeri ekle *(hiçbir yere açık yazma / commit etme)*:
 - `SUPABASE_URL` → Supabase projenin API URL değeri
 - `SUPABASE_SERVICE_ROLE_KEY` → Supabase `Secret` anahtarın
 
@@ -28,39 +27,41 @@ Space sayfasında **Settings → Variables and secrets → New secret** bölüm�
 
 ---
 
-## 3. Backend Dosyalarını Space'e Yükleme
-Space'te **Files → Add file → Upload files** yolunu izleyerek `backend/` klasöründeki şu dosya/klasörleri yükle:
-- `Dockerfile`
-- `requirements.txt`
-- `requirements-v2-ai.txt` *(CPU-only PyTorch + OpenCLIP `ViT-B-32` otomatik kurulur)*
-- `app/` klasörünün tamamı
-- [`SPACE_README.md`](../backend/SPACE_README.md) dosyasını Space kök dizinine **`README.md`** adıyla yükle
+## 3. Dosyaları Space'e Yükleme
+Space'te **Files → Contribute → Upload files** yolunu izleyerek:
+- [`backend/hf_app.py`](../backend/hf_app.py) dosyasını Space kök dizinine **`app.py`** adıyla yükle *(veya yükledikten sonra yeniden adlandır)*
+- [`backend/requirements.txt`](../backend/requirements.txt) dosyasını yükle
+- [`backend/app/`](../backend/app) klasörünün tamamını yükle
+- [`backend/SPACE_README.md`](../backend/SPACE_README.md) dosyasını Space kök dizinine **`README.md`** adıyla yükle *(veya mevcut `README.md` içindeki üst YAML'da `sdk: gradio`, `app_file: app.py` olduğundan emin ol)*
 
-> **Not:** `backend/.env` ve `backend/.venv` dosyalarını **asla** yükleme!
+> **Not:** `backend/.env` ve `backend/.venv` dosyalarını **asla** yükleme!  
+> V2 OpenCLIP (`ViT-B-32`) ağırlıklarını bulutta da açmak istersen `requirements-v2-ai.txt` satırlarını Space'teki `requirements.txt` sonuna ekleyebilirsin; ancak hızlı ilk kurulum için önce sade `requirements.txt` ile ayağa kaldırmak önerilir.
 
-Alternatif (Git CLI ile yüklemek istersen):
+Alternatif (Git CLI / PowerShell ile):
 ```powershell
 git clone https://huggingface.co/spaces/<KULLANICI_ADIN>/campusfind-api
-Copy-Item C:\Users\234410084\.gemini\antigravity\scratch\kampus-kayip-esya\backend\Dockerfile campusfind-api\
-Copy-Item C:\Users\234410084\.gemini\antigravity\scratch\kampus-kayip-esya\backend\requirements*.txt campusfind-api\
+Copy-Item C:\Users\234410084\.gemini\antigravity\scratch\kampus-kayip-esya\backend\hf_app.py campusfind-api\app.py
+Copy-Item C:\Users\234410084\.gemini\antigravity\scratch\kampus-kayip-esya\backend\requirements.txt campusfind-api\
 Copy-Item C:\Users\234410084\.gemini\antigravity\scratch\kampus-kayip-esya\backend\SPACE_README.md campusfind-api\README.md
 Copy-Item -Recurse C:\Users\234410084\.gemini\antigravity\scratch\kampus-kayip-esya\backend\app campusfind-api\app
 cd campusfind-api
 git add .
-git commit -m "deploy: CampusFind FastAPI + V2 OpenCLIP"
+git commit -m "deploy: CampusFind FastAPI + Gradio SDK"
 git push
 ```
 
 ---
 
 ## 4. Kurulumu Doğrulama
-- Build tamamlandığında (ilk build CPU PyTorch nedeniyle ~3–5 dakika sürebilir), Space URL'in şu formatta olur:  
-  `https://<KULLANICI_ADIN>-campusfind-api.hf.space`
-- Tarayıcıda şu adresleri kontrol et:
-  - `https://<KULLANICI_ADIN>-campusfind-api.hf.space/health` → `"clip_runtime_available": true`, `"supabase_configured": true` dönmelidir.
-  - `https://<KULLANICI_ADIN>-campusfind-api.hf.space/docs` → Swagger UI açılmalıdır.
+Build tamamlandığında Space URL'in şu formatta olur:  
+`https://<KULLANICI_ADIN>-campusfind-api.hf.space`
 
-> **Uyku Notu:** Ücretsiz Spaces 48 saat hareketsizlikte uykuya geçer. Sunum sabahı `/health` adresini tarayıcıda bir kez açarak 30–60 saniyede uyandırabilirsin.
+Tarayıcıda kontrol et:
+- `https://<KULLANICI_ADIN>-campusfind-api.hf.space/` → **CampusFind API** durum sayfası açılmalı.
+- `https://<KULLANICI_ADIN>-campusfind-api.hf.space/health` → `"status": "ok"`, `"supabase_configured": true` dönmeli.
+- `https://<KULLANICI_ADIN>-campusfind-api.hf.space/docs` → Swagger UI açılmalı.
+
+> **Uyku Notu:** Ücretsiz Spaces 48 saat hareketsizlikte uykuya geçer. Sunum sabahı `/health` linkini bir kez açarak 30–60 saniyede uyandırabilirsin.
 
 ---
 
@@ -69,9 +70,9 @@ git push
 ```env
 EXPO_PUBLIC_API_URL=https://<KULLANICI_ADIN>-campusfind-api.hf.space
 ```
-Ardından cache temizleyerek Expo'yu başlat:
+Ardından Expo'yu cache temizleyerek başlat:
 ```powershell
 cd C:\Users\234410084\.gemini\antigravity\scratch\kampus-kayip-esya\mobile
 npx expo start -c
 ```
-Artık bilgisayarın yerel IP'sine bağlı kalmadan **iPhone LTE / eduroam / herhangi bir Wi-Fi** üzerinden çalışır.
+Artık yerel IP'ye bağlı kalmadan **iPhone LTE / eduroam / herhangi bir Wi-Fi** üzerinden çalışır.
