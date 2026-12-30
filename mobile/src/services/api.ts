@@ -1,5 +1,6 @@
 import { Platform } from 'react-native';
 
+import { supabase } from '@/services/supabase';
 import type {
   CampusLocation,
   CampusStatsRecord,
@@ -148,35 +149,131 @@ export async function fetchCampusHotspots(): Promise<CampusStatsRecord> {
 
 // ---- Ilanlar & Fotograf ----
 
+const BASE64_CHARS = 'ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/';
+
+function decodeBase64ToBytes(rawBase64: string): Uint8Array {
+  const cleaned = rawBase64
+    .trim()
+    .replace(/^data:[^;]+;base64,/i, '')
+    .replace(/[^A-Za-z0-9+/=]/g, '');
+  const padding = cleaned.endsWith('==') ? 2 : cleaned.endsWith('=') ? 1 : 0;
+  const byteLength = Math.max(0, Math.floor((cleaned.length * 3) / 4) - padding);
+  const bytes = new Uint8Array(byteLength);
+
+  let byteIdx = 0;
+  for (let i = 0; i < cleaned.length; i += 4) {
+    const c1 = BASE64_CHARS.indexOf(cleaned[i] ?? 'A');
+    const c2 = BASE64_CHARS.indexOf(cleaned[i + 1] ?? 'A');
+    const c3 = cleaned[i + 2] === '=' ? 0 : BASE64_CHARS.indexOf(cleaned[i + 2] ?? 'A');
+    const c4 = cleaned[i + 3] === '=' ? 0 : BASE64_CHARS.indexOf(cleaned[i + 3] ?? 'A');
+
+    const triple = ((c1 & 63) << 18) | ((c2 & 63) << 12) | ((c3 & 63) << 6) | (c4 & 63);
+    if (byteIdx < byteLength) bytes[byteIdx++] = (triple >> 16) & 0xff;
+    if (byteIdx < byteLength) bytes[byteIdx++] = (triple >> 8) & 0xff;
+    if (byteIdx < byteLength) bytes[byteIdx++] = triple & 0xff;
+  }
+  return bytes;
+}
+
 export async function uploadItemPhoto(
   accessToken: string,
   asset: PhotoAssetInput
 ): Promise<{ photo_url: string; storage_path: string }> {
-  const formData = new FormData();
-  const fileName = asset.fileName || `item-${Date.now()}.jpg`;
-  const mimeType = asset.mimeType || 'image/jpeg';
+  const normalizedMime =
+    asset.mimeType && !asset.mimeType.toLowerCase().includes('heic') && !asset.mimeType.toLowerCase().includes('heif')
+      ? asset.mimeType
+      : 'image/jpeg';
+  let lastErrorMessage = 'Fotoğraf yüklenemedi';
 
-  if (Platform.OS === 'web') {
-    const fileRes = await fetch(asset.uri);
-    const blob = await fileRes.blob();
-    formData.append('file', blob, fileName);
-  } else {
-    formData.append('file', {
-      uri: asset.uri,
-      name: fileName,
-      type: mimeType,
-    } as unknown as Blob);
+  // 1. Katman: JSON Base64 gonderimi (iOS/Android FormData multipart kopmalarini onler)
+  if (asset.base64 && asset.base64.trim().length > 0) {
+    try {
+      const jsonResp = await fetch(`${API_BASE_URL}/api/v1/items/upload-photo-base64`, {
+        method: 'POST',
+        headers: { ...authHeaders(accessToken), 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          base64_data: asset.base64,
+          mime_type: normalizedMime,
+        }),
+      });
+      if (jsonResp.ok) {
+        return (await jsonResp.json()) as { photo_url: string; storage_path: string };
+      }
+      if (jsonResp.status === 401 || jsonResp.status === 413) {
+        throw new Error(await parseErrorMessage(jsonResp, 'Fotoğraf yüklenemedi'));
+      }
+      lastErrorMessage = await parseErrorMessage(jsonResp, 'Fotoğraf yüklenemedi');
+    } catch (err) {
+      if (err instanceof Error && (err.message.includes('401') || err.message.includes('10 MB'))) {
+        throw err;
+      }
+    }
   }
 
-  const response = await fetch(`${API_BASE_URL}/api/v1/items/upload-photo`, {
-    method: 'POST',
-    headers: authHeaders(accessToken),
-    body: formData,
-  });
-  if (!response.ok) {
-    throw new Error(await parseErrorMessage(response, 'Fotoğraf yüklenemedi'));
+  // 2. Katman: Klasik Multipart FormData gonderimi
+  try {
+    const formData = new FormData();
+    const rawName = asset.fileName || `item-${Date.now()}.jpg`;
+    const fileName = /\.(jpe?g|png|webp)$/i.test(rawName)
+      ? rawName
+      : `${rawName.replace(/\.[^.]+$/, '') || 'item'}.jpg`;
+
+    if (Platform.OS === 'web') {
+      const fileRes = await fetch(asset.uri);
+      const blob = await fileRes.blob();
+      formData.append('file', blob, fileName);
+    } else {
+      formData.append('file', {
+        uri: asset.uri,
+        name: fileName,
+        type: normalizedMime,
+      } as unknown as Blob);
+    }
+
+    const response = await fetch(`${API_BASE_URL}/api/v1/items/upload-photo`, {
+      method: 'POST',
+      headers: authHeaders(accessToken),
+      body: formData,
+    });
+    if (response.ok) {
+      return (await response.json()) as { photo_url: string; storage_path: string };
+    }
+    lastErrorMessage = await parseErrorMessage(response, 'Fotoğraf yüklenemedi');
+  } catch (err) {
+    if (err instanceof Error && err.message) {
+      lastErrorMessage = err.message;
+    }
   }
-  return (await response.json()) as { photo_url: string; storage_path: string };
+
+  // 3. Katman: Dogrudan Supabase Storage yedegi (bulut sunucusu uyaniyorken bile calismasi icin)
+  if (supabase) {
+    try {
+      const bytes =
+        asset.base64 && asset.base64.trim().length > 0
+          ? decodeBase64ToBytes(asset.base64)
+          : new Uint8Array(await (await fetch(asset.uri)).arrayBuffer());
+      const userRes = await supabase.auth.getUser(accessToken);
+      const ownerFolder = userRes.data.user?.id ?? 'mobile';
+      const storagePath = `${ownerFolder}/${Date.now()}-${Math.random().toString(36).slice(2, 8)}.jpg`;
+      const { error: uploadError } = await supabase.storage
+        .from('item-photos')
+        .upload(storagePath, bytes, {
+          contentType: 'image/jpeg',
+          upsert: true,
+        });
+      if (!uploadError) {
+        const { data } = supabase.storage.from('item-photos').getPublicUrl(storagePath);
+        return {
+          photo_url: data.publicUrl.replace(/\?$/, ''),
+          storage_path: storagePath,
+        };
+      }
+    } catch {
+      // Yedek katman da basarisizsa asagidaki acik hata mesajini dondur
+    }
+  }
+
+  throw new Error(lastErrorMessage);
 }
 
 export async function createItem(

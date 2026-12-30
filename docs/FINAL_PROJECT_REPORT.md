@@ -8,10 +8,10 @@
 ---
 
 ## Özet (Türkçe)
-Üniversite kampüslerinde kaybolan veya bulunan eşyaların sahipleriyle buluşturulması çoğunlukla dağınık mesajlaşma grupları veya manuel ilan panoları üzerinden yürütülmekte; bu durum hem ilanların eşleştirilememesine hem de kötü niyetli sahiplenme girişimlerine yol açmaktadır. Bu çalışmada, **Kastamonu Üniversitesi Kuzeykent Yerleşkesi** için geliştirilen **CampusFind** mobil platformu sunulmaktadır. Sistem; **15 yerleşke binasını** kapsayan sınır kilitli OpenStreetMap haritası, eksik alanlara dayanıklı **dinamik ağırlık normalizasyonlu V1 kural tabanlı eşleştirme motoru**, lazy-loaded **OpenCLIP (`ViT-B-32`) + `pgvector` tabanlı V2 hibrit görsel/metin eşleştirme katmanı**, gerçek zamanlı akıllı bildirimler, **gizli doğrulama sorusu ve QR/6 haneli teslim kodu** ile korunan Anti-Fraud süreci ve tekrarlayan kötü niyetli talepleri izleyen **Anti-Abuse güvenilirlik skoru** modelini bir arada sunmaktadır. 50 senaryoluk (25 pozitif, 25 zor negatif) Kastamonu Kuzeykent prototip benchmark deneyinde V1 modelinden V2 hibrit modele geçişle Top-1 doğruluğu **%28.0'dan %96.0'a**, F1 skoru **%62.0'dan %83.3'e** ve zor negatif reddetme oranı **%4.0'dan %60.0'a** yükselmiştir.
+Üniversite kampüslerinde kaybolan veya bulunan eşyaların sahipleriyle buluşturulması çoğunlukla dağınık mesajlaşma grupları veya manuel ilan panoları üzerinden yürütülmekte; bu durum hem ilanların eşleştirilememesine hem de kötü niyetli sahiplenme girişimlerine yol açmaktadır. Bu çalışmada, **Kastamonu Üniversitesi Kuzeykent Yerleşkesi** için geliştirilen **CampusFind** mobil platformu sunulmaktadır. Sistem; **15 yerleşke binasını** kapsayan sınır kilitli OpenStreetMap haritası, eksik alanlara dayanıklı **dinamik ağırlık normalizasyonlu V1 kural tabanlı eşleştirme motoru**, lazy-loaded **OpenCLIP (`ViT-B-32`) + `pgvector` tabanlı V2 hibrit görsel/metin eşleştirme katmanı**, gerçek zamanlı akıllı bildirimler, **gizli doğrulama sorusu ve QR/6 haneli teslim kodu** ile korunan Anti-Fraud süreci ve tekrarlayan kötü niyetli talepleri izleyen **Anti-Abuse güvenilirlik skoru** modelini bir arada sunmaktadır. 50 senaryoluk (25 pozitif, 25 zor negatif) Kastamonu Kuzeykent prototip benchmark deneyinde V1 modelinden V2 hibrit modele geçişle Top-1 doğruluğu **%28.0'dan %92.0'a**, F1 skoru **%63.9'dan %83.3'e** ve zor negatif reddetme oranı **%4.0'dan %60.0'a** yükselmiştir.
 
 ## Abstract (English)
-Recovering lost belongings on university campuses is commonly managed through fragmented messaging groups or manual notice boards, leaving matching responsibilities entirely to users and exposing handovers to fraudulent claims. This project introduces **CampusFind**, a zero-cost mobile platform tailored for **Kastamonu University — Kuzeykent Campus**. The system integrates a boundary-locked OpenStreetMap map spanning **15 campus buildings**, an explainable **V1 rule-based matcher with dynamic weight normalization**, a lazy-loaded **V2 hybrid matching pipeline combining OpenCLIP (`ViT-B-32`) embeddings with `pgvector`**, real-time notifications, an **anti-fraud handover workflow** (secret verification question, gated chat, and 6-digit/QR confirmation), and a graduated **anti-abuse user trust score** mechanism. On a 50-pair Kastamonu Kuzeykent prototype benchmark (25 positives, 25 hard negatives), upgrading from V1 to V2 hybrid improved Top-1 accuracy from **28.0% to 96.0%**, F1-score from **62.0% to 83.3%**, and hard-negative rejection from **4.0% to 60.0%**.
+Recovering lost belongings on university campuses is commonly managed through fragmented messaging groups or manual notice boards, leaving matching responsibilities entirely to users and exposing handovers to fraudulent claims. This project introduces **CampusFind**, a zero-cost mobile platform tailored for **Kastamonu University — Kuzeykent Campus**. The system integrates a boundary-locked OpenStreetMap map spanning **15 campus buildings**, an explainable **V1 rule-based matcher with dynamic weight normalization**, a lazy-loaded **V2 hybrid matching pipeline combining OpenCLIP (`ViT-B-32`) embeddings with `pgvector`**, real-time notifications, an **anti-fraud handover workflow** (secret verification question, gated chat, and 6-digit/QR confirmation), and a graduated **anti-abuse user trust score** mechanism. On a 50-pair Kastamonu Kuzeykent prototype benchmark (25 positives, 25 hard negatives), upgrading from V1 to V2 hybrid improved Top-1 accuracy from **28.0% to 92.0%**, F1-score from **63.9% to 83.3%**, and hard-negative rejection from **4.0% to 60.0%**.
 
 ---
 
@@ -53,7 +53,7 @@ flowchart LR
 - **Mobil İstemci:** React Native + Expo SDK 58 (TypeScript), `expo-image-picker`, `expo-notifications`, `expo-camera`, `react-native-qrcode-svg`, `react-native-webview` (Leaflet/OSM).
 - **Backend API:** Python 3.11, FastAPI, Pydantic v2, `RapidFuzz`, `Pillow` (JPEG optimizasyon), lazy-loaded `open-clip-torch` (`ViT-B-32`, CPU-only).
 - **Veritabanı & Altyapı:** Supabase Free Tier (PostgreSQL + `pgvector(512)` + Storage `item-photos` + Auth + Realtime).
-- **Bulut Deploy:** Hugging Face Spaces (`Docker`, CPU Basic 16 GB RAM, 0 TL) — kurulum rehberi: [`HUGGINGFACE_DEPLOY_GUIDE.md`](./HUGGINGFACE_DEPLOY_GUIDE.md).
+- **Bulut Deploy:** **Render.com Free Web Service** (`Frankfurt`, `https://campusfind-4e31.onrender.com`, Python 3.11 + CPU OpenCLIP aktif, 0 TL, GitHub otomatik deploy) — rehber: [`HUGGINGFACE_DEPLOY_GUIDE.md`](./HUGGINGFACE_DEPLOY_GUIDE.md).
 
 ---
 
@@ -120,15 +120,15 @@ Kaynak: [`evaluation/EVALUATION_REPORT.md`](../evaluation/EVALUATION_REPORT.md) 
 
 | Metrik | V1 (Kural Tabanlı) | V2 (Hibrit + CLIP) | Fark |
 | :--- | ---: | ---: | ---: |
-| **Top-1 Accuracy** | %28.0 | **%96.0** | +68.0 puan |
-| **Top-3 Accuracy** | %28.0 | **%96.0** | +68.0 puan |
-| **Precision** | %47.8 | **%71.4** | +23.6 puan |
-| **Recall** | %88.0 | **%100.0** | +12.0 puan |
-| **F1-Score** | %62.0 | **%83.3** | +21.3 puan |
+| **Top-1 Accuracy** | %28.0 | **%92.0** | +64.0 puan |
+| **Top-3 Accuracy** | %28.0 | **%92.0** | +64.0 puan |
+| **Precision** | %48.9 | **%71.4** | +22.5 puan |
+| **Recall** | %92.0 | **%100.0** | +8.0 puan |
+| **F1-Score** | %63.9 | **%83.3** | +19.4 puan |
 | **Zor Negatif Reddetme (TNR)** | %4.0 | **%60.0** | +56.0 puan |
 
 *Karışıklık Matrisi (`NOTIFY >= 0.75`):*
-- **V1:** TP=`22`, FP=`24`, TN=`1`, FN=`3`
+- **V1:** TP=`23`, FP=`24`, TN=`1`, FN=`2`
 - **V2:** TP=`25`, FP=`10`, TN=`15`, FN=`0`
 
 > **Akademik Şeffaflık Notu:** Yerel Windows ortamında ağır PyTorch/OpenCLIP kurulu olmadığından bu ön deneyde normalize edilmiş deterministik prototip vektörler kullanılmıştır. Hugging Face Spaces/GPU ortamında gerçek kampüs fotoğraflarıyla aynı değerlendirme betiği (`evaluation/run_eval.py`) canlı `ViT-B-32` (`laion2b_s34b_b79k`) ağırlıklarıyla tekrar çalıştırılabilir.

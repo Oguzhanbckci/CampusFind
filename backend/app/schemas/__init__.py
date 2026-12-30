@@ -180,6 +180,11 @@ class ItemOut(BaseModel):
     created_at: datetime | str | None = None
 
 
+class Base64PhotoUploadRequest(BaseModel):
+    base64_data: str = Field(..., min_length=16)
+    mime_type: str | None = Field(default="image/jpeg", max_length=64)
+
+
 class PhotoUploadResponse(BaseModel):
     photo_url: str
     storage_path: str

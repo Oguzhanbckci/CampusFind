@@ -1,5 +1,6 @@
 """Ilan olusturma, listeleme, detay, duzenleme, silme, durum guncelleme ve fotograf yukleme."""
 
+import base64
 from io import BytesIO
 from typing import Any, Literal
 from uuid import uuid4
@@ -12,6 +13,7 @@ from app.core.deps import get_current_user, get_optional_user, require_supabase
 from app.core.taxonomy import CATEGORY_TAXONOMY, COLORS, normalize_code, normalize_turkish
 from app.matching.v2_visual import try_encode_image_bytes
 from app.schemas import (
+    Base64PhotoUploadRequest,
     ItemCreateRequest,
     ItemDeleteOut,
     ItemMatchOut,
@@ -55,7 +57,8 @@ def _ensure_bucket_exists(sb: Client) -> None:
             pass
 
 
-def _process_image_to_jpeg(raw_bytes: bytes) -> bytes:
+def _process_image_to_jpeg(raw_bytes: bytes, mime_hint: str | None = None) -> tuple[bytes, str, str]:
+    """Normalize uploaded image to compressed JPEG; safely pass through HEIC/HEIF/AVIF if Pillow lacks codec."""
     try:
         with Image.open(BytesIO(raw_bytes)) as img:
             img = ImageOps.exif_transpose(img)
@@ -64,12 +67,60 @@ def _process_image_to_jpeg(raw_bytes: bytes) -> bytes:
             img.thumbnail((1280, 1280))
             out = BytesIO()
             img.save(out, format="JPEG", quality=82, optimize=True)
-            return out.getvalue()
+            return out.getvalue(), "image/jpeg", "jpg"
     except (UnidentifiedImageError, OSError, ValueError) as exc:
+        clean_mime = (mime_hint or "").strip().lower()
+        # iPhone HEIC/HEIF gorseli ham gelirse 400 atmak yerine dogrudan sakla
+        is_heif_brand = len(raw_bytes) > 12 and raw_bytes[4:8] == b"ftyp"
+        if clean_mime in {"image/heic", "image/heif", "image/avif"} or is_heif_brand:
+            return raw_bytes, (clean_mime or "image/heic"), "heic"
         raise HTTPException(
             status_code=400,
             detail="Geçersiz görsel dosyası.",
         ) from exc
+
+
+def _store_photo_bytes(
+    *,
+    raw_bytes: bytes,
+    mime_hint: str | None,
+    current_user: UserProfile,
+    sb: Client,
+) -> PhotoUploadResponse:
+    if not raw_bytes:
+        raise HTTPException(status_code=400, detail="Boş dosya yüklendi.")
+    if len(raw_bytes) > MAX_UPLOAD_BYTES:
+        raise HTTPException(
+            status_code=413,
+            detail="Fotoğraf boyutu en fazla 10 MB olabilir.",
+        )
+
+    processed_bytes, content_type, ext = _process_image_to_jpeg(raw_bytes, mime_hint)
+    _ensure_bucket_exists(sb)
+
+    storage_path = f"{current_user.id}/{uuid4().hex}.{ext}"
+    try:
+        sb.storage.from_(STORAGE_BUCKET).upload(
+            path=storage_path,
+            file=processed_bytes,
+            file_options={"content-type": content_type, "upsert": "true"},
+        )
+        public_url = sb.storage.from_(STORAGE_BUCKET).get_public_url(storage_path).rstrip("?")
+    except Exception as exc:
+        raise HTTPException(
+            status_code=500,
+            detail=f"Fotoğraf depolama alanına yüklenemedi: {exc}",
+        ) from exc
+
+    embedding = try_encode_image_bytes(processed_bytes) if ext == "jpg" else None
+    if embedding is not None:
+        _cache_photo_embedding(public_url, embedding)
+
+    return PhotoUploadResponse(
+        photo_url=public_url,
+        storage_path=storage_path,
+        embedding_ready=embedding is not None,
+    )
 
 
 def _validate_category_and_color(
@@ -106,39 +157,33 @@ async def upload_item_photo(
     sb: Client = Depends(require_supabase),
 ) -> PhotoUploadResponse:
     raw_bytes = await file.read()
-    if not raw_bytes:
-        raise HTTPException(status_code=400, detail="Boş dosya yüklendi.")
-    if len(raw_bytes) > MAX_UPLOAD_BYTES:
-        raise HTTPException(
-            status_code=413,
-            detail="Fotoğraf boyutu en fazla 10 MB olabilir.",
-        )
+    return _store_photo_bytes(
+        raw_bytes=raw_bytes,
+        mime_hint=file.content_type,
+        current_user=current_user,
+        sb=sb,
+    )
 
-    jpeg_bytes = _process_image_to_jpeg(raw_bytes)
-    _ensure_bucket_exists(sb)
 
-    storage_path = f"{current_user.id}/{uuid4().hex}.jpg"
+@router.post("/upload-photo-base64", response_model=PhotoUploadResponse)
+def upload_item_photo_base64(
+    payload: Base64PhotoUploadRequest,
+    current_user: UserProfile = Depends(get_current_user),
+    sb: Client = Depends(require_supabase),
+) -> PhotoUploadResponse:
+    encoded = payload.base64_data.strip()
+    if "," in encoded and encoded.lower().startswith("data:"):
+        encoded = encoded.split(",", 1)[1]
     try:
-        sb.storage.from_(STORAGE_BUCKET).upload(
-            path=storage_path,
-            file=jpeg_bytes,
-            file_options={"content-type": "image/jpeg"},
-        )
-        public_url = sb.storage.from_(STORAGE_BUCKET).get_public_url(storage_path).rstrip("?")
+        raw_bytes = base64.b64decode(encoded, validate=False)
     except Exception as exc:
-        raise HTTPException(
-            status_code=500,
-            detail=f"Fotoğraf depolama alanına yüklenemedi: {exc}",
-        ) from exc
+        raise HTTPException(status_code=400, detail="Geçersiz Base64 görsel verisi.") from exc
 
-    embedding = try_encode_image_bytes(jpeg_bytes)
-    if embedding is not None:
-        _cache_photo_embedding(public_url, embedding)
-
-    return PhotoUploadResponse(
-        photo_url=public_url,
-        storage_path=storage_path,
-        embedding_ready=embedding is not None,
+    return _store_photo_bytes(
+        raw_bytes=raw_bytes,
+        mime_hint=payload.mime_type,
+        current_user=current_user,
+        sb=sb,
     )
 
 

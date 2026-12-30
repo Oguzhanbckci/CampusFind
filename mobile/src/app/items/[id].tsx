@@ -17,7 +17,7 @@ import {
 
 import { MatchCard } from '@/components/matching/MatchCard';
 import { CUSTODY_LABELS } from '@/constants/campus';
-import { CATEGORY_TAXONOMY, COLORS } from '@/constants/taxonomy';
+import { COLORS, getCategoryDisplayLabel } from '@/constants/taxonomy';
 import { useAuth } from '@/context/AuthContext';
 import { useNotifications } from '@/context/NotificationsContext';
 import {
@@ -294,10 +294,10 @@ export default function ItemDetailScreen() {
 
   const isOwner = Boolean(profile?.id && profile.id === item.user_id);
   const isLost = item.type === 'LOST';
-  const catDef = CATEGORY_TAXONOMY[item.main_category];
-  const mainLabel = catDef?.label ?? item.main_category;
-  const subLabel =
-    (item.sub_category && catDef?.subcategories[item.sub_category]) || item.sub_category;
+  const { mainLabel, subLabel } = getCategoryDisplayLabel(
+    item.main_category,
+    item.sub_category
+  );
   const colorLabel = item.color ? COLORS[item.color] ?? item.color : null;
 
   return (

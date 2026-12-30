@@ -67,11 +67,17 @@ def get_campus_hotspots(
     total_active_found = 0
     total_resolved = 0
 
+    legacy_cat_aliases = {
+        "canta": "canta_giyim",
+        "cuzdan_kart": "kisisel",
+    }
+
     for row in items:
         item_type = row.get("type")
         status = row.get("status")
         loc_id = row.get("location_id")
-        cat_code = normalize_code(str(row.get("main_category") or "")) or "diger"
+        raw_cat = normalize_code(str(row.get("main_category") or "")) or "diger"
+        cat_code = legacy_cat_aliases.get(raw_cat, raw_cat)
 
         if cat_code not in category_buckets:
             label = str(CATEGORY_TAXONOMY.get(cat_code, {}).get("label") or cat_code.title())

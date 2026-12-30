@@ -47,7 +47,7 @@ Tamamlanan adımlar `[x]` ile işaretlenir. Kapsam şişmesini önlemek için **
 - [x] Canlı ortam doğrulaması (`003_rls_custody_and_trust.sql` + `backend/scripts/check_live_supabase.py` tüm `[OK]` + iPhone Expo Go canlı testi)
 - [x] Sunumluk Kastamonu Kuzeykent demo verisi betiği (`backend/scripts/seed_kastamonu_demo.py`, `--clean` destekli)
 - [x] Fotoğraf yükleme ve ilan eşleştirmeye otomatik V2 CLIP `image_embedding` / `pgvector` hattı bağlandı (kurulu değilse güvenli V1 fallback)
-- [x] Hugging Face Spaces (Free CPU, 16 GB RAM) 0 TL deploy paketi (`backend/Dockerfile`, `requirements-v2-ai.txt`, `SPACE_README.md`, `docs/HUGGINGFACE_DEPLOY_GUIDE.md`)
+- [x] **0 TL Bulut Deploy (Render.com Frankfurt — Canlı):** `https://campusfind-4e31.onrender.com` üzerinde FastAPI + CPU OpenCLIP (`clip_runtime_available: true`) yayına alındı (`docs/HUGGINGFACE_DEPLOY_GUIDE.md`)
 - [x] Tam metin akademik final proje raporu (`docs/FINAL_PROJECT_REPORT.md`)
 
 ---

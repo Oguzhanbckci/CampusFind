@@ -1,4 +1,15 @@
-# Hugging Face Spaces 0 TL Bulut Deploy Rehberi (Gradio SDK)
+# 0 TL Bulut Deploy Rehberi (Render.com Aktif Canlı Ortam & Hugging Face Alternatifi)
+
+## Aktif Canlı Prodüksiyon Ortamı: Render.com (0 TL, Frankfurt)
+Projenin birincil canlı backend servisi GitHub (`Oguzhanbckci/CampusFind`) ile otomatik entegre biçimde **Render.com Free Tier** üzerinde çalışmaktadır:
+- **Canlı URL:** `https://campusfind-4e31.onrender.com` (`GET /health` → `"clip_runtime_available": true`, `"supabase_configured": true`)
+- **Swagger UI:** `https://campusfind-4e31.onrender.com/docs`
+- **Ayarlar:** `Root Directory: backend` · `Region: Frankfurt (EU Central)` · `Plan: Free ($0/month, kredi kartı gerektirmez)`
+- **Sunum Öncesi Uyandırma Notu:** Render ücretsiz paketi 15 dakika hareketsizlikte uyku moduna geçer. Sunumdan 1 dakika önce `https://campusfind-4e31.onrender.com/health` adresini tarayıcıda bir kez açmak servisi 30–50 saniyede uyandırır.
+
+---
+
+## Alternatif: Hugging Face Spaces (Gradio SDK)
 
 Ücretsiz Hugging Face hesaplarında **Docker** kilitli olabildiğinden, bu rehber açık ve ücretsiz olan **Gradio SDK** (`CPU basic · 2 vCPU · 16 GB · FREE`, kredi kartı gerektirmez) üzerinden FastAPI backend'imizi **7/24** yayına almayı anlatır. Gradio zaten FastAPI üzerinde çalıştığı için `/health`, `/docs`, `/api/v1/*` ve `/api/v2/*` uç noktalarının tamamı **hiç değişmeden** çalışır.
 

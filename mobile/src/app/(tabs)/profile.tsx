@@ -13,58 +13,17 @@ import {
 import { SafeAreaView } from 'react-native-safe-area-context';
 
 import { ItemCard } from '@/components/items/ItemCard';
-import { KASTAMONU_BUILDINGS } from '@/constants/campus';
-import { FIELD_LABELS, V1_WEIGHTS_SUMMARY } from '@/constants/taxonomy';
 import { useAuth } from '@/context/AuthContext';
 import {
-  API_BASE_URL,
-  fetchBackendHealth,
   fetchItems,
   fetchMyClaims,
   fetchMyTrust,
-  isApiUrlConfigured,
-  previewMatch,
 } from '@/services/api';
-import { isSupabaseConfigured } from '@/services/supabase';
 import type {
   ClaimRecord,
-  HealthResponse,
   ItemRecord,
-  MatchResult,
   UserTrustSummary,
 } from '@/types/api.types';
-
-const SAMPLE_LOST = {
-  type: 'LOST' as const,
-  title: 'Siyah JBL kulaklık kaybettim',
-  description: 'Kablosuz bluetooth kulak üstü kulaklık, kutusuz',
-  main_category: 'elektronik',
-  sub_category: 'kulaklik',
-  color: 'siyah',
-  brand: 'JBL',
-  location: {
-    name: KASTAMONU_BUILDINGS[1].name,
-    latitude: KASTAMONU_BUILDINGS[1].latitude,
-    longitude: KASTAMONU_BUILDINGS[1].longitude,
-  },
-  event_date: '2026-12-27',
-};
-
-const SAMPLE_FOUND = {
-  type: 'FOUND' as const,
-  title: 'Kütüphanede siyah kablosuz kulaklık buldum',
-  description: 'Sessiz çalışma salonunda masa üzerinde bulundu',
-  main_category: 'elektronik',
-  sub_category: 'kulaklik',
-  color: 'siyah',
-  brand: null,
-  location: {
-    name: KASTAMONU_BUILDINGS[1].name,
-    latitude: KASTAMONU_BUILDINGS[1].latitude,
-    longitude: KASTAMONU_BUILDINGS[1].longitude,
-  },
-  event_date: '2026-12-28',
-};
 
 export default function ProfileScreen() {
   const isDark = useColorScheme() === 'dark';
@@ -75,12 +34,6 @@ export default function ProfileScreen() {
   const [myClaims, setMyClaims] = useState<ClaimRecord[]>([]);
   const [trust, setTrust] = useState<UserTrustSummary | null>(null);
   const [loadingData, setLoadingData] = useState(false);
-  const [showWeights, setShowWeights] = useState(false);
-
-  const [testing, setTesting] = useState(false);
-  const [health, setHealth] = useState<HealthResponse | null>(null);
-  const [matchResult, setMatchResult] = useState<MatchResult | null>(null);
-  const [testError, setTestError] = useState<string | null>(null);
 
   const palette = isDark
     ? {
@@ -144,26 +97,6 @@ export default function ProfileScreen() {
     }, [loadAccountData])
   );
 
-  async function runSystemTest() {
-    setTesting(true);
-    setTestError(null);
-    setHealth(null);
-    setMatchResult(null);
-
-    try {
-      const healthData = await fetchBackendHealth();
-      setHealth(healthData);
-      setMatchResult(await previewMatch(SAMPLE_LOST, SAMPLE_FOUND));
-    } catch (err) {
-      const message = err instanceof Error ? err.message : 'Sunucuya bağlanılamadı.';
-      setTestError(
-        `${message}\n\nKontrol et:\n1) FastAPI backend çalışıyor mu?\n2) mobile/.env içindeki EXPO_PUBLIC_API_URL güncel IP adresin mi?`
-      );
-    } finally {
-      setTesting(false);
-    }
-  }
-
   return (
     <SafeAreaView style={[styles.safeArea, { backgroundColor: palette.bg }]} edges={['top']}>
       <ScrollView contentContainerStyle={styles.scrollContent}>
@@ -199,7 +132,7 @@ export default function ProfileScreen() {
             {trust && (
               <View
                 style={[
-                  styles.matchBox,
+                  styles.trustBox,
                   {
                     backgroundColor:
                       trust.flag_status === 'RESTRICTED'
@@ -211,7 +144,7 @@ export default function ProfileScreen() {
                   },
                 ]}>
                 <View style={styles.statusRow}>
-                  <Text style={[styles.breakdownTitle, { color: palette.text }]}>
+                  <Text style={[styles.trustTitle, { color: palette.text }]}>
                     Güvenilirlik Puanı: {trust.trust_score}/100
                   </Text>
                   <Text
@@ -233,10 +166,10 @@ export default function ProfileScreen() {
                         : 'NORMAL'}
                   </Text>
                 </View>
-                <Text style={[styles.breakdownReason, { color: palette.muted }]}>
+                <Text style={[styles.trustReason, { color: palette.muted }]}>
                   Günlük talep hakkı: {trust.today_claims_count}/{trust.daily_claim_limit} · Red: {trust.claims_rejected} · Başarılı teslim: {trust.claims_successful}
                 </Text>
-                <Text style={[styles.breakdownReason, { color: palette.muted }]}>{trust.reason}</Text>
+                <Text style={[styles.trustReason, { color: palette.muted }]}>{trust.reason}</Text>
               </View>
             )}
           </View>
@@ -317,112 +250,6 @@ export default function ProfileScreen() {
             )}
           </View>
         )}
-
-        <View style={[styles.card, { backgroundColor: palette.card, borderColor: palette.border }]}>
-          <Pressable
-            onPress={() => setShowWeights((prev) => !prev)}
-            style={styles.statusRow}>
-            <Text style={[styles.cardTitle, { color: palette.text }]}>
-              V1 Eşleştirme Ağırlıkları
-            </Text>
-            <Ionicons
-              name={showWeights ? 'chevron-up' : 'chevron-down'}
-              size={20}
-              color={palette.muted}
-            />
-          </Pressable>
-          {showWeights &&
-            V1_WEIGHTS_SUMMARY.map((w) => (
-              <View key={w.key} style={[styles.breakdownRow, { borderTopColor: palette.border }]}>
-                <View style={styles.breakdownTextCol}>
-                  <Text style={[styles.breakdownTitle, { color: palette.text }]}>{w.key}</Text>
-                  <Text style={[styles.breakdownReason, { color: palette.muted }]}>{w.note}</Text>
-                </View>
-                <Text style={[styles.breakdownScore, { color: palette.primary }]}>{w.weight}</Text>
-              </View>
-            ))}
-        </View>
-
-        <View style={[styles.card, { backgroundColor: palette.card, borderColor: palette.border }]}>
-          <Text style={[styles.cardTitle, { color: palette.text }]}>Sistem Durumu & V1 Testi</Text>
-          <View style={styles.statusRow}>
-            <Text style={[styles.statusLabel, { color: palette.muted }]}>Supabase</Text>
-            <View
-              style={[
-                styles.badge,
-                { backgroundColor: isSupabaseConfigured ? palette.successBg : palette.warnBg },
-              ]}>
-              <Text
-                style={[
-                  styles.badgeText,
-                  { color: isSupabaseConfigured ? palette.successText : palette.warnText },
-                ]}>
-                {isSupabaseConfigured ? 'Yapılandırıldı' : 'Bekleniyor (.env)'}
-              </Text>
-            </View>
-          </View>
-          <View style={styles.statusRow}>
-            <Text style={[styles.statusLabel, { color: palette.muted }]}>Backend API</Text>
-            <View
-              style={[
-                styles.badge,
-                {
-                  backgroundColor: health
-                    ? palette.successBg
-                    : isApiUrlConfigured
-                      ? palette.subCard
-                      : palette.warnBg,
-                },
-              ]}>
-              <Text
-                style={[
-                  styles.badgeText,
-                  { color: health ? palette.successText : isApiUrlConfigured ? palette.muted : palette.warnText },
-                ]}>
-                {health ? `Bağlı (${health.matching_engine})` : 'Test edilmedi'}
-              </Text>
-            </View>
-          </View>
-          <Text style={[styles.urlHint, { color: palette.muted }]}>Hedef API: {API_BASE_URL}</Text>
-
-          <Pressable
-            onPress={() => void runSystemTest()}
-            disabled={testing}
-            style={[styles.button, { backgroundColor: palette.primary, opacity: testing ? 0.8 : 1 }]}>
-            {testing ? (
-              <ActivityIndicator color="#FFFFFF" />
-            ) : (
-              <Text style={styles.buttonText}>Backend Bağlantı & V1 Eşleştirme Testi</Text>
-            )}
-          </Pressable>
-
-          {testError && (
-            <View style={[styles.feedbackBox, { backgroundColor: palette.dangerBg }]}>
-              <Text style={[styles.feedbackText, { color: palette.dangerText }]}>{testError}</Text>
-            </View>
-          )}
-
-          {matchResult && (
-            <View style={[styles.matchBox, { backgroundColor: palette.subCard, borderColor: palette.border }]}>
-              <Text style={[styles.matchScore, { color: palette.primary }]}>
-                %{matchResult.percentage} Eşleşme ({matchResult.decision})
-              </Text>
-              {Object.entries(matchResult.breakdown).map(([key, detail]) => (
-                <View key={key} style={[styles.breakdownRow, { borderTopColor: palette.border }]}>
-                  <View style={styles.breakdownTextCol}>
-                    <Text style={[styles.breakdownTitle, { color: palette.text }]}>
-                      {FIELD_LABELS[key] ?? key}
-                    </Text>
-                    <Text style={[styles.breakdownReason, { color: palette.muted }]}>{detail.reason}</Text>
-                  </View>
-                  <Text style={[styles.breakdownScore, { color: palette.text }]}>
-                    %{Math.round(detail.score * 100)}
-                  </Text>
-                </View>
-              ))}
-            </View>
-          )}
-        </View>
       </ScrollView>
     </SafeAreaView>
   );
@@ -447,19 +274,11 @@ const styles = StyleSheet.create({
   claimTitle: { fontSize: 14, fontWeight: '700', flex: 1 },
   claimStatus: { fontSize: 11, fontWeight: '800' },
   statusRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 8 },
-  statusLabel: { fontSize: 14, fontWeight: '500' },
   badge: { paddingHorizontal: 10, paddingVertical: 4, borderRadius: 999 },
   badgeText: { fontSize: 11, fontWeight: '700' },
-  urlHint: { fontSize: 12 },
   button: { borderRadius: 12, paddingVertical: 13, alignItems: 'center', justifyContent: 'center' },
   buttonText: { color: '#FFFFFF', fontSize: 14, fontWeight: '700' },
-  feedbackBox: { borderRadius: 12, padding: 12 },
-  feedbackText: { fontSize: 13, lineHeight: 19 },
-  matchBox: { borderRadius: 12, borderWidth: 1, padding: 12, gap: 8 },
-  matchScore: { fontSize: 18, fontWeight: '800' },
-  breakdownRow: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', borderTopWidth: 1, paddingTop: 8, gap: 10 },
-  breakdownTextCol: { flex: 1, gap: 2 },
-  breakdownTitle: { fontSize: 13, fontWeight: '600' },
-  breakdownReason: { fontSize: 12 },
-  breakdownScore: { fontSize: 14, fontWeight: '700' },
+  trustBox: { borderRadius: 12, borderWidth: 1, padding: 12, gap: 8 },
+  trustTitle: { fontSize: 13, fontWeight: '600' },
+  trustReason: { fontSize: 12 },
 });

@@ -90,3 +90,33 @@ export const V1_WEIGHTS_SUMMARY = [
   { key: 'Tarih', weight: '%10', note: 'Üstel zaman sönümleme' },
   { key: 'Görsel (V2)', weight: '%10 → %25', note: 'CLIP (ViT-B-32) — Faz 4' },
 ];
+
+const LEGACY_MAIN_CATEGORY_ALIASES: Record<string, string> = {
+  canta: 'canta_giyim',
+  cuzdan_kart: 'kisisel',
+};
+
+const LEGACY_SUBCATEGORY_LABELS: Record<string, string> = {
+  ogrenci_karti: 'Kimlik / Öğrenci Kartı',
+  laptop_sarj: 'Şarj Aleti / Kablo',
+  suluk_termos: 'Matara / Termos',
+};
+
+export function getCategoryDisplayLabel(
+  mainCategory: string,
+  subCategory?: string | null
+): { mainLabel: string; subLabel: string | null; displayLabel: string } {
+  const normalizedMain = LEGACY_MAIN_CATEGORY_ALIASES[mainCategory] ?? mainCategory;
+  const catDef = CATEGORY_TAXONOMY[normalizedMain];
+  const mainLabel = catDef?.label ?? mainCategory;
+  const subLabel = subCategory
+    ? catDef?.subcategories[subCategory] ??
+      LEGACY_SUBCATEGORY_LABELS[subCategory] ??
+      subCategory
+    : null;
+  return {
+    mainLabel,
+    subLabel,
+    displayLabel: subLabel ?? mainLabel,
+  };
+}

@@ -63,11 +63,11 @@ Kastamonu Üniversitesi Kuzeykent Yerleşkesi için hazırlanan `N = 50` (25 ger
 
 | Metrik | V1 (Kural Tabanlı) | V2 (Hibrit + CLIP) | Değişim |
 | :--- | ---: | ---: | ---: |
-| **Top-1 Accuracy** | %28.0 | **%96.0** | +68.0 puan |
-| **Top-3 Accuracy** | %28.0 | **%96.0** | +68.0 puan |
-| **Precision** | %47.8 | **%71.4** | +23.6 puan |
-| **Recall** | %88.0 | **%100.0** | +12.0 puan |
-| **F1-Score** | %62.0 | **%83.3** | +21.3 puan |
+| **Top-1 Accuracy** | %28.0 | **%92.0** | +64.0 puan |
+| **Top-3 Accuracy** | %28.0 | **%92.0** | +64.0 puan |
+| **Precision** | %48.9 | **%71.4** | +22.5 puan |
+| **Recall** | %92.0 | **%100.0** | +8.0 puan |
+| **F1-Score** | %63.9 | **%83.3** | +19.4 puan |
 | **Zor Negatif Reddetme** | %4.0 | **%60.0** | +56.0 puan |
 
 > **Önemli Metodoloji Notu:** Yerel Windows ortamında ağır `torch`/`open_clip_torch` bağımlılıklarını zorunlu kılmamak adına ön deneyde normalize edilmiş deterministik prototip embedding vektörleri kullanılmıştır. Gerçek kampüs fotoğraflarıyla Hugging Face Spaces/GPU ortamında `backend/requirements-v2-ai.txt` üzerinden canlı `ViT-B-32` (`laion2b_s34b_b79k`) çıkarımıyla aynı betik tekrar çalıştırılabilir.

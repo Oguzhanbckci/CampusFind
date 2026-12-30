@@ -58,9 +58,12 @@ kampus-kayip-esya/
 
 ---
 
-## Hızlı Başlangıç (Windows PowerShell + iPhone Expo Go)
+## Hızlı Başlangıç (Bulut API + iPhone Expo Go / Lokal Geliştirme)
 
-### 1. Backend
+- **Canlı Bulut API (Render.com — 0 TL, Frankfurt):** `https://campusfind-4e31.onrender.com`  
+  Sağlık kontrolü: `https://campusfind-4e31.onrender.com/health` · Swagger UI: `https://campusfind-4e31.onrender.com/docs`
+
+### 1. Lokal Backend (İsteğe Bağlı — Bulut Zaten Aktif)
 ```powershell
 cd backend
 .\.venv\Scripts\python.exe -m uvicorn app.main:app --host 0.0.0.0 --port 8000 --reload

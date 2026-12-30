@@ -1,5 +1,6 @@
 """Faz 1 API testleri (cevrimdisi sahte Supabase istemcisi ile)."""
 
+import base64
 from copy import deepcopy
 from datetime import datetime, timezone
 from io import BytesIO
@@ -352,6 +353,46 @@ def test_upload_photo_converts_to_jpeg() -> None:
     stored_bytes, stored_opts = fake_sb.storage.files[("item-photos", data["storage_path"])]
     assert stored_opts["content-type"] == "image/jpeg"
     assert stored_bytes[:3] == b"\xff\xd8\xff"
+
+
+def test_upload_photo_base64_and_heic_passthrough() -> None:
+    fake_sb, client = _with_fake_supabase()
+    client.post(
+        "/api/v1/auth/register",
+        json={
+            "full_name": "Ali Yılmaz",
+            "email": "ali@ogr.kastamonu.edu.tr",
+            "password": "Password123",
+        },
+    )
+    headers = {"Authorization": "Bearer tok-ali@ogr.kastamonu.edu.tr"}
+
+    img = Image.new("RGB", (48, 48), color=(0, 128, 255))
+    buf = BytesIO()
+    img.save(buf, format="PNG")
+    b64_str = "data:image/png;base64," + base64.b64encode(buf.getvalue()).decode("ascii")
+
+    resp = client.post(
+        "/api/v1/items/upload-photo-base64",
+        headers=headers,
+        json={"base64_data": b64_str, "mime_type": "image/png"},
+    )
+    assert resp.status_code == 200
+    data = resp.json()
+    assert data["photo_url"].endswith(".jpg")
+    stored_bytes, stored_opts = fake_sb.storage.files[("item-photos", data["storage_path"])]
+    assert stored_opts["content-type"] == "image/jpeg"
+    assert stored_bytes[:3] == b"\xff\xd8\xff"
+
+    # Apple iPhone HEIC ftyp basligi geldiginde 400 atmak yerine koruyarak saklamali
+    fake_heic = b"\x00\x00\x00\x18ftypheic\x00\x00\x00\x00mif1heic" + (b"\x01" * 32)
+    heic_resp = client.post(
+        "/api/v1/items/upload-photo",
+        headers=headers,
+        files={"file": ("IMG_0042.HEIC", fake_heic, "image/heic")},
+    )
+    assert heic_resp.status_code == 200
+    assert heic_resp.json()["photo_url"].endswith(".heic")
 
 
 def test_items_crud_filters_and_owner_status_guard() -> None:

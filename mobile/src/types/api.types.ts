@@ -147,6 +147,7 @@ export interface HealthResponse {
   matching_engine: string;
   v2_hybrid_ready?: boolean;
   clip_runtime_available?: boolean;
+  clip_runtime_enabled?: boolean;
   supabase_configured: boolean;
 }
 
@@ -164,6 +165,7 @@ export interface PhotoAssetInput {
   uri: string;
   mimeType?: string | null;
   fileName?: string | null;
+  base64?: string | null;
 }
 
 export interface ItemMatchRecord {

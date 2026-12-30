@@ -115,14 +115,19 @@ export default function CreateItemScreen() {
     }
     const result = await ImagePicker.launchImageLibraryAsync({
       mediaTypes: ['images'],
-      quality: 0.75,
+      quality: 0.65,
       allowsEditing: true,
+      base64: true,
+      preferredAssetRepresentationMode:
+        ImagePicker.UIImagePickerPreferredAssetRepresentationMode.Compatible,
     });
     if (!result.canceled && result.assets[0]) {
+      const asset = result.assets[0];
       setPhoto({
-        uri: result.assets[0].uri,
-        mimeType: result.assets[0].mimeType,
-        fileName: result.assets[0].fileName,
+        uri: asset.uri,
+        mimeType: asset.mimeType ?? 'image/jpeg',
+        fileName: asset.fileName ?? `item-${Date.now()}.jpg`,
+        base64: asset.base64 ?? null,
       });
     }
   }
@@ -134,14 +139,20 @@ export default function CreateItemScreen() {
       return;
     }
     const result = await ImagePicker.launchCameraAsync({
-      quality: 0.75,
+      mediaTypes: ['images'],
+      quality: 0.65,
       allowsEditing: true,
+      base64: true,
+      preferredAssetRepresentationMode:
+        ImagePicker.UIImagePickerPreferredAssetRepresentationMode.Compatible,
     });
     if (!result.canceled && result.assets[0]) {
+      const asset = result.assets[0];
       setPhoto({
-        uri: result.assets[0].uri,
-        mimeType: result.assets[0].mimeType,
-        fileName: result.assets[0].fileName,
+        uri: asset.uri,
+        mimeType: asset.mimeType ?? 'image/jpeg',
+        fileName: asset.fileName ?? `camera-${Date.now()}.jpg`,
+        base64: asset.base64 ?? null,
       });
     }
   }

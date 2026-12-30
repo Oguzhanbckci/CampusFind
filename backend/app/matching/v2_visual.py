@@ -13,6 +13,8 @@ from typing import Any, Sequence
 
 from PIL import Image
 
+from app.core.config import get_settings
+
 
 def cosine_similarity(vec_a: Sequence[float], vec_b: Sequence[float]) -> float:
     """Compute cosine similarity between two embedding vectors, mapped to [0, 1]."""
@@ -137,8 +139,8 @@ def get_visual_matcher() -> VisualMatcher:
 
 
 def try_encode_image_bytes(image_bytes: bytes) -> list[float] | None:
-    """Safely encode image bytes with CLIP if runtime is installed; otherwise return None."""
-    if not VisualMatcher.is_available():
+    """Safely encode image bytes with CLIP only when ENABLE_CLIP_RUNTIME=true and installed."""
+    if not get_settings().enable_clip_runtime or not VisualMatcher.is_available():
         return None
     try:
         return get_visual_matcher().encode_image_bytes(image_bytes)
@@ -147,9 +149,9 @@ def try_encode_image_bytes(image_bytes: bytes) -> list[float] | None:
 
 
 def try_encode_text(text: str) -> list[float] | None:
-    """Safely encode text with CLIP if runtime is installed; otherwise return None."""
+    """Safely encode text with CLIP only when ENABLE_CLIP_RUNTIME=true and installed."""
     cleaned = (text or "").strip()
-    if not cleaned or not VisualMatcher.is_available():
+    if not cleaned or not get_settings().enable_clip_runtime or not VisualMatcher.is_available():
         return None
     try:
         return get_visual_matcher().encode_text(cleaned)

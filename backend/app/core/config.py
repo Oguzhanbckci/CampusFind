@@ -20,6 +20,9 @@ class Settings(BaseSettings):
     cors_origins: str = "*"
     match_notify_threshold: float = 0.75
     match_candidate_threshold: float = 0.55
+    # 512 MB ucretsiz bulut konteynerlerinde (Render Free) PyTorch/CLIP OOM cokmesini
+    # onlemek icin varsayilan kapali; 16 GB RAM / GPU sunucuda ENABLE_CLIP_RUNTIME=true yapilir.
+    enable_clip_runtime: bool = False
 
     @property
     def cors_origin_list(self) -> list[str]:

@@ -43,6 +43,18 @@ app.include_router(claims_router)
 app.include_router(stats_router)
 
 
+@app.api_route("/", methods=["GET", "HEAD"], tags=["Sistem"])
+def root_welcome() -> dict[str, str]:
+    return {
+        "status": "ok",
+        "service": settings.app_name,
+        "campus": settings.campus_name,
+        "version": settings.app_version,
+        "health": "/health",
+        "docs": "/docs",
+    }
+
+
 @app.get("/health", tags=["Sistem"])
 def health_check() -> dict[str, str | bool]:
     return {
@@ -53,6 +65,7 @@ def health_check() -> dict[str, str | bool]:
         "matching_engine": ALGORITHM_VERSION_V1,
         "v2_hybrid_ready": True,
         "clip_runtime_available": VisualMatcher.is_available(),
+        "clip_runtime_enabled": settings.enable_clip_runtime,
         "supabase_configured": is_supabase_configured(),
     }
 

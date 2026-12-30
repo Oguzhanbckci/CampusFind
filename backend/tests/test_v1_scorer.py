@@ -125,6 +125,11 @@ def test_similar_color_and_neighboring_building() -> None:
 
 
 def test_api_endpoints() -> None:
+    root_get = client.get("/")
+    assert root_get.status_code == 200
+    assert root_get.json()["docs"] == "/docs"
+    assert client.head("/").status_code == 200
+
     health = client.get("/health")
     assert health.status_code == 200
     assert health.json()["status"] == "ok"

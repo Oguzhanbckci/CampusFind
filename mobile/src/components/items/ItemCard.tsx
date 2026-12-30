@@ -3,7 +3,7 @@ import { Image } from 'expo-image';
 import { Pressable, StyleSheet, Text, View, useColorScheme } from 'react-native';
 
 import { CUSTODY_BADGE_SHORT } from '@/constants/campus';
-import { CATEGORY_TAXONOMY, COLORS } from '@/constants/taxonomy';
+import { COLORS, getCategoryDisplayLabel } from '@/constants/taxonomy';
 import type { ItemRecord } from '@/types/api.types';
 
 interface ItemCardProps {
@@ -46,11 +46,10 @@ export function ItemCard({ item, onPress }: ItemCardProps) {
         lockText: '#3730A3',
       };
 
-  const categoryDef = CATEGORY_TAXONOMY[item.main_category];
-  const categoryLabel =
-    (item.sub_category && categoryDef?.subcategories[item.sub_category]) ||
-    categoryDef?.label ||
-    item.main_category;
+  const { displayLabel: categoryLabel } = getCategoryDisplayLabel(
+    item.main_category,
+    item.sub_category
+  );
   const colorLabel = item.color ? COLORS[item.color] ?? item.color : null;
   const isLost = item.type === 'LOST';
 
