@@ -72,6 +72,7 @@ class UserProfile(BaseModel):
     full_name: str
     email: str
     is_campus_verified: bool
+    avatar_url: str | None = None
     trust_score: int = Field(default=100, ge=0, le=100)
     flag_status: TrustFlagStatus = "NONE"
     created_at: datetime | str | None = None
@@ -91,6 +92,7 @@ class ClaimPartyOut(BaseModel):
     id: str
     full_name: str
     is_campus_verified: bool
+    avatar_url: str | None = None
     trust_score: int = Field(default=100, ge=0, le=100)
     flag_status: TrustFlagStatus = "NONE"
     trust_warning: str | None = None
@@ -258,6 +260,10 @@ class ClaimOut(BaseModel):
     handover_code: str | None = None
     is_resolved: bool = False
     resolved_at: datetime | str | None = None
+    last_message: str | None = None
+    last_message_at: datetime | str | None = None
+    last_message_sender_id: str | None = None
+    message_count: int = 0
     created_at: datetime | str | None = None
 
 

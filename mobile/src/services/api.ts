@@ -123,6 +123,96 @@ export async function fetchMyTrust(accessToken: string): Promise<UserTrustSummar
   return (await response.json()) as UserTrustSummary;
 }
 
+export async function uploadProfileAvatar(
+  accessToken: string,
+  asset: PhotoAssetInput
+): Promise<string> {
+  let avatarUrl: string | null = null;
+
+  if (asset.base64 && asset.base64.trim().length > 0) {
+    try {
+      const response = await fetch(`${API_BASE_URL}/api/v1/auth/avatar`, {
+        method: 'POST',
+        headers: { ...authHeaders(accessToken), 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          base64_data: asset.base64,
+          mime_type: asset.mimeType || 'image/jpeg',
+        }),
+      });
+      if (response.ok) {
+        const updated = (await response.json()) as UserProfile;
+        avatarUrl = updated.avatar_url ?? null;
+      }
+    } catch {
+      // Bulut guncellenmemisse asagidaki dogrudan Supabase yedegine gec
+    }
+  }
+
+  if (!avatarUrl && supabase) {
+    const bytes =
+      asset.base64 && asset.base64.trim().length > 0
+        ? decodeBase64ToBytes(asset.base64)
+        : new Uint8Array(await (await fetch(asset.uri)).arrayBuffer());
+    const userRes = await supabase.auth.getUser(accessToken);
+    const uid = userRes.data.user?.id;
+    if (!uid) {
+      throw new Error('Profil fotoğrafı için oturum doğrulanamadı.');
+    }
+    const storagePath = `avatars/${uid}.jpg`;
+    const { error: uploadError } = await supabase.storage
+      .from('item-photos')
+      .upload(storagePath, bytes, {
+        contentType: 'image/jpeg',
+        upsert: true,
+      });
+    if (uploadError) {
+      throw new Error('Profil fotoğrafı depolama alanına yüklenemedi.');
+    }
+    const { data } = supabase.storage.from('item-photos').getPublicUrl(storagePath);
+    avatarUrl = `${data.publicUrl.replace(/\?$/, '')}?v=${Date.now()}`;
+  }
+
+  if (!avatarUrl) {
+    throw new Error('Profil fotoğrafı yüklenemedi.');
+  }
+
+  if (supabase) {
+    try {
+      await supabase.auth.updateUser({ data: { avatar_url: avatarUrl } });
+    } catch {
+      // Metadata senkronu opsiyonel
+    }
+  }
+
+  return avatarUrl;
+}
+
+export async function removeProfileAvatar(accessToken: string): Promise<void> {
+  try {
+    await fetch(`${API_BASE_URL}/api/v1/auth/avatar`, {
+      method: 'DELETE',
+      headers: authHeaders(accessToken),
+    });
+  } catch {
+    // Bulut guncellenmemisse istemci tarafinda temizle
+  }
+
+  if (supabase) {
+    try {
+      const userRes = await supabase.auth.getUser(accessToken);
+      const uid = userRes.data.user?.id;
+      if (uid) {
+        await supabase.storage
+          .from('item-photos')
+          .remove([`avatars/${uid}.jpg`, `avatars/${uid}.heic`]);
+      }
+      await supabase.auth.updateUser({ data: { avatar_url: null } });
+    } catch {
+      // Sessizce gec
+    }
+  }
+}
+
 // ---- Lokasyon & Istatistikler ----
 
 export async function fetchLocations(): Promise<CampusLocation[]> {

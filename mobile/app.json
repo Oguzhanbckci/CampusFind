@@ -1,6 +1,6 @@
 {
   "expo": {
-    "name": "Kampüs Kayıp Eşya",
+    "name": "CampusFind",
     "slug": "kampus-kayip-esya",
     "version": "1.0.0",
     "orientation": "portrait",
@@ -28,9 +28,9 @@
       [
         "expo-splash-screen",
         {
-          "backgroundColor": "#208AEF",
-          "image": "./assets/images/splash-icon.png",
-          "imageWidth": 76
+          "backgroundColor": "#080E1E",
+          "image": "./assets/images/kastamonu-uni-logo.png",
+          "imageWidth": 132
         }
       ]
     ],

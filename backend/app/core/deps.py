@@ -24,35 +24,45 @@ def require_supabase() -> Client:
     return client
 
 
+def _select_user_row(sb: Client, col: str, val: str) -> dict | None:
+    for cols in (
+        "id,full_name,email,is_campus_verified,avatar_url,created_at",
+        "id,full_name,email,is_campus_verified,created_at",
+    ):
+        try:
+            res = sb.table("users").select(cols).eq(col, val).limit(1).execute()
+            if res.data:
+                return dict(res.data[0])
+            return None
+        except Exception as exc:
+            if cols.startswith("id,full_name,email,is_campus_verified,avatar_url") and "avatar_url" in str(exc).lower():
+                continue
+            raise
+    return None
+
+
 def sync_public_user(
     sb: Client,
     user_id: str,
     email: str,
     full_name: str | None = None,
+    avatar_url: str | None = None,
 ) -> UserProfile:
     """Ensure a matching row exists in public.users and return its UserProfile."""
     normalized_email = email.strip().lower()
     display_name = (full_name or normalized_email.split("@")[0]).strip()
 
-    existing_by_id = (
-        sb.table("users")
-        .select("id,full_name,email,is_campus_verified,created_at")
-        .eq("id", user_id)
-        .limit(1)
-        .execute()
-    )
-    if existing_by_id.data:
-        return UserProfile.model_validate(existing_by_id.data[0])
+    existing_by_id = _select_user_row(sb, "id", user_id)
+    if existing_by_id:
+        if not existing_by_id.get("avatar_url") and avatar_url:
+            existing_by_id["avatar_url"] = avatar_url
+        return UserProfile.model_validate(existing_by_id)
 
-    existing_by_email = (
-        sb.table("users")
-        .select("id,full_name,email,is_campus_verified,created_at")
-        .eq("email", normalized_email)
-        .limit(1)
-        .execute()
-    )
-    if existing_by_email.data:
-        return UserProfile.model_validate(existing_by_email.data[0])
+    existing_by_email = _select_user_row(sb, "email", normalized_email)
+    if existing_by_email:
+        if not existing_by_email.get("avatar_url") and avatar_url:
+            existing_by_email["avatar_url"] = avatar_url
+        return UserProfile.model_validate(existing_by_email)
 
     payload = {
         "id": user_id,
@@ -62,8 +72,11 @@ def sync_public_user(
     }
     inserted = sb.table("users").upsert(payload, on_conflict="email").execute()
     if inserted.data:
-        return UserProfile.model_validate(inserted.data[0])
-    return UserProfile(**payload)
+        row = dict(inserted.data[0])
+        if not row.get("avatar_url") and avatar_url:
+            row["avatar_url"] = avatar_url
+        return UserProfile.model_validate(row)
+    return UserProfile(**payload, avatar_url=avatar_url)
 
 
 def _extract_bearer_token(authorization: str | None) -> str | None:
@@ -105,11 +118,14 @@ def get_current_user(
 
     metadata = getattr(auth_user, "user_metadata", None) or {}
     full_name = metadata.get("full_name") if isinstance(metadata, dict) else None
+    raw_avatar = metadata.get("avatar_url") if isinstance(metadata, dict) else None
+    avatar_url = str(raw_avatar).strip() if isinstance(raw_avatar, str) and raw_avatar.strip() else None
     return sync_public_user(
         sb=sb,
         user_id=str(auth_user.id),
         email=str(auth_user.email),
         full_name=full_name,
+        avatar_url=avatar_url,
     )
 
 

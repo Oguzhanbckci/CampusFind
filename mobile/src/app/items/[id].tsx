@@ -18,6 +18,7 @@ import {
 import { MatchCard } from '@/components/matching/MatchCard';
 import { CUSTODY_LABELS } from '@/constants/campus';
 import { COLORS, getCategoryDisplayLabel } from '@/constants/taxonomy';
+import { KASTAMONU_UNI_LOGO } from '@/constants/ui-theme';
 import { useAuth } from '@/context/AuthContext';
 import { useNotifications } from '@/context/NotificationsContext';
 import {
@@ -204,6 +205,9 @@ export default function ItemDetailScreen() {
       if (nextStatus === 'ACTIVE') {
         await loadMatches(item.id);
         await refreshNotifications(true);
+      } else {
+        // Bulundu / cozuldu olarak kapatilan ilan Kesfet'ten kaldirilir
+        router.replace('/(tabs)');
       }
     } catch (err) {
       setErrorMessage(err instanceof Error ? err.message : 'Durum güncellenemedi.');
@@ -319,7 +323,7 @@ export default function ItemDetailScreen() {
         <View style={styles.badgeRow}>
           <View style={[styles.badge, { backgroundColor: isLost ? palette.lostBg : palette.foundBg }]}>
             <Text style={[styles.badgeText, { color: isLost ? palette.lostText : palette.foundText }]}>
-              {isLost ? 'KAYIP' : 'BULUNDU'}
+              {isLost ? 'KAYIP İLANI' : 'SAHİBİ ARANIYOR'}
             </Text>
           </View>
           <View
@@ -358,16 +362,21 @@ export default function ItemDetailScreen() {
               muted={palette.muted}
             />
           )}
-          <DetailRow
-            label="İlan Sahibi"
-            value={
-              item.owner
-                ? `${item.owner.full_name}${item.owner.is_campus_verified ? ' (Kastamonu Üni. Onaylı)' : ''}`
-                : 'Kampüs Kullanıcısı'
-            }
-            text={palette.text}
-            muted={palette.muted}
-          />
+          <View style={styles.detailRow}>
+            <Text style={[styles.detailLabel, { color: palette.muted }]}>İlan Sahibi</Text>
+            <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
+              <Text style={[styles.detailValue, { color: palette.text }]}>
+                {item.owner ? item.owner.full_name : 'Kampüs Kullanıcısı'}
+              </Text>
+              {item.owner?.is_campus_verified && (
+                <Image
+                  source={KASTAMONU_UNI_LOGO}
+                  style={{ width: 20, height: 20, borderRadius: 10 }}
+                  contentFit="contain"
+                />
+              )}
+            </View>
+          </View>
         </View>
       </View>
 
@@ -484,7 +493,9 @@ export default function ItemDetailScreen() {
               <ActivityIndicator color="#FFFFFF" />
             ) : (
               <Text style={styles.ownerButtonText}>
-                {item.status === 'RESOLVED' ? 'İlanı Tekrar Aktif Yap' : 'Teslim Edildi / Çözüldü İşaretle'}
+                {item.status === 'RESOLVED'
+                  ? 'İlanı Tekrar Aktif Yap (Keşfete Al)'
+                  : 'Eşya Bulundu / Teslim Edildi (Keşfetten Kaldır)'}
               </Text>
             )}
           </Pressable>

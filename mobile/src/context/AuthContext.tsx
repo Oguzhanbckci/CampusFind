@@ -9,9 +9,14 @@ import {
 } from 'react';
 
 import { isKastamonuEmail } from '@/constants/campus';
-import { fetchMe, registerUser } from '@/services/api';
+import {
+  fetchMe,
+  registerUser,
+  removeProfileAvatar,
+  uploadProfileAvatar,
+} from '@/services/api';
 import { isSupabaseConfigured, supabase } from '@/services/supabase';
-import type { UserProfile } from '@/types/api.types';
+import type { PhotoAssetInput, UserProfile } from '@/types/api.types';
 
 interface AuthContextValue {
   session: Session | null;
@@ -22,6 +27,8 @@ interface AuthContextValue {
   signUp: (fullName: string, email: string, password: string) => Promise<void>;
   signOut: () => Promise<void>;
   refreshProfile: () => Promise<void>;
+  updateAvatar: (asset: PhotoAssetInput) => Promise<void>;
+  clearAvatar: () => Promise<void>;
 }
 
 const AuthContext = createContext<AuthContextValue | null>(null);
@@ -45,17 +52,28 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       return;
     }
 
+    const meta = activeSession.user.user_metadata as
+      | { full_name?: string; avatar_url?: string | null }
+      | undefined;
+    const metaAvatar =
+      typeof meta?.avatar_url === 'string' && meta.avatar_url.trim().length > 0
+        ? meta.avatar_url.trim()
+        : null;
+
     try {
       const me = await fetchMe(activeSession.access_token);
-      setProfile(me);
+      setProfile({
+        ...me,
+        avatar_url: me.avatar_url ?? metaAvatar,
+      });
     } catch {
       const email = activeSession.user.email ?? '';
-      const meta = activeSession.user.user_metadata as { full_name?: string } | undefined;
       setProfile({
         id: activeSession.user.id,
         full_name: meta?.full_name || email.split('@')[0] || 'Kullanıcı',
         email,
         is_campus_verified: isKastamonuEmail(email),
+        avatar_url: metaAvatar,
       });
     }
   }, []);
@@ -125,6 +143,23 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     await loadProfile(session);
   }, [loadProfile, session]);
 
+  const updateAvatar = useCallback(
+    async (asset: PhotoAssetInput) => {
+      if (!session?.access_token) {
+        throw new Error('Profil fotoğrafı eklemek için giriş yapmalısın.');
+      }
+      const nextAvatarUrl = await uploadProfileAvatar(session.access_token, asset);
+      setProfile((prev) => (prev ? { ...prev, avatar_url: nextAvatarUrl } : prev));
+    },
+    [session?.access_token]
+  );
+
+  const clearAvatar = useCallback(async () => {
+    if (!session?.access_token) return;
+    await removeProfileAvatar(session.access_token);
+    setProfile((prev) => (prev ? { ...prev, avatar_url: null } : prev));
+  }, [session?.access_token]);
+
   return (
     <AuthContext.Provider
       value={{
@@ -136,6 +171,8 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         signUp,
         signOut,
         refreshProfile,
+        updateAvatar,
+        clearAvatar,
       }}>
       {children}
     </AuthContext.Provider>

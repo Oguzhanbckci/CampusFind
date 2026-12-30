@@ -174,6 +174,16 @@ def test_full_anti_fraud_claim_chat_and_qr_handover(monkeypatch) -> None:
     assert thread.status_code == 200
     assert len(thread.json()) == 2
 
+    # Onaylanan eslesmedeki ilanlar Kesfet'te (ACTIVE) gorunmemeli ve Mesaj Kutusu son mesaji donmeli
+    active_feed = client.get("/api/v1/items")
+    assert active_feed.status_code == 200
+    assert active_feed.json() == []
+
+    inbox = client.get("/api/v1/claims", headers=ali_headers)
+    assert inbox.status_code == 200
+    assert inbox.json()[0]["last_message"] == "Olur, 14:00'te oradayım."
+    assert inbox.json()[0]["message_count"] == 2
+
     # Yanlis kod -> 400
     bad_code = client.post(
         f"/api/v1/claims/{claim_id}/handover",

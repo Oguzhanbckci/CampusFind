@@ -1,7 +1,7 @@
 import { Ionicons } from '@expo/vector-icons';
 import { Image } from 'expo-image';
 import * as ImagePicker from 'expo-image-picker';
-import { useRouter } from 'expo-router';
+import { useLocalSearchParams, useRouter } from 'expo-router';
 import { useEffect, useState } from 'react';
 import {
   ActivityIndicator,
@@ -19,8 +19,9 @@ import {
 import { SafeAreaView } from 'react-native-safe-area-context';
 
 import { KastamonuCampusMap } from '@/components/map/KastamonuCampusMap';
-import { CUSTODY_LABELS, KASTAMONU_BUILDINGS } from '@/constants/campus';
+import { BUILDING_SHORT_NAMES, CUSTODY_LABELS, KASTAMONU_BUILDINGS } from '@/constants/campus';
 import { CATEGORY_TAXONOMY, COLORS } from '@/constants/taxonomy';
+import { COLOR_HEX_MAP, getCategoryVisual } from '@/constants/ui-theme';
 import { useAuth } from '@/context/AuthContext';
 import { createItem, fetchLocations, uploadItemPhoto } from '@/services/api';
 import type { CampusLocation, CustodyType, ItemType, PhotoAssetInput } from '@/types/api.types';
@@ -37,9 +38,16 @@ function formatIsoDate(daysAgo = 0): string {
 export default function CreateItemScreen() {
   const isDark = useColorScheme() === 'dark';
   const router = useRouter();
+  const params = useLocalSearchParams<{ type?: string }>();
   const { session, isAuthenticated } = useAuth();
 
   const [itemType, setItemType] = useState<ItemType>('LOST');
+
+  useEffect(() => {
+    if (params.type === 'LOST' || params.type === 'FOUND') {
+      setItemType(params.type);
+    }
+  }, [params.type]);
   const [photo, setPhoto] = useState<PhotoAssetInput | null>(null);
   const [title, setTitle] = useState('');
   const [description, setDescription] = useState('');
@@ -361,11 +369,21 @@ export default function CreateItemScreen() {
             <View style={styles.chipWrap}>
               {Object.entries(CATEGORY_TAXONOMY).map(([code, def]) => {
                 const active = mainCategory === code;
+                const vis = getCategoryVisual(code);
                 return (
                   <Pressable
                     key={code}
                     onPress={() => handleSelectMainCategory(code)}
-                    style={[styles.chip, { backgroundColor: active ? palette.primary : palette.chipBg }]}>
+                    style={[
+                      styles.chip,
+                      {
+                        backgroundColor: active ? vis.accent : palette.chipBg,
+                        flexDirection: 'row',
+                        alignItems: 'center',
+                        gap: 6,
+                      },
+                    ]}>
+                    <Ionicons name={vis.icon} size={14} color={active ? '#FFFFFF' : vis.accent} />
                     <Text style={[styles.chipText, { color: active ? '#FFFFFF' : palette.text }]}>
                       {def.label}
                     </Text>
@@ -395,11 +413,30 @@ export default function CreateItemScreen() {
             <View style={styles.chipWrap}>
               {Object.entries(COLORS).map(([code, label]) => {
                 const active = color === code;
+                const swatch = COLOR_HEX_MAP[code] ?? '#64748B';
                 return (
                   <Pressable
                     key={code}
                     onPress={() => setColor(active ? null : code)}
-                    style={[styles.chip, { backgroundColor: active ? palette.primary : palette.chipBg }]}>
+                    style={[
+                      styles.chip,
+                      {
+                        backgroundColor: active ? palette.primary : palette.chipBg,
+                        flexDirection: 'row',
+                        alignItems: 'center',
+                        gap: 6,
+                      },
+                    ]}>
+                    <View
+                      style={{
+                        width: 10,
+                        height: 10,
+                        borderRadius: 5,
+                        backgroundColor: swatch,
+                        borderWidth: 1,
+                        borderColor: code === 'beyaz' ? '#CBD5E1' : 'rgba(255,255,255,0.45)',
+                      }}
+                    />
                     <Text style={[styles.chipText, { color: active ? '#FFFFFF' : palette.text }]}>
                       {label}
                     </Text>
@@ -435,13 +472,14 @@ export default function CreateItemScreen() {
             <View style={styles.chipWrap}>
               {locations.map((loc) => {
                 const active = locationId === loc.id;
+                const shortLoc = BUILDING_SHORT_NAMES[loc.zone_code] ?? loc.name;
                 return (
                   <Pressable
                     key={loc.id}
                     onPress={() => setLocationId(loc.id)}
                     style={[styles.chip, { backgroundColor: active ? palette.primary : palette.chipBg }]}>
                     <Text style={[styles.chipText, { color: active ? '#FFFFFF' : palette.text }]}>
-                      {loc.name}
+                      {shortLoc}
                     </Text>
                   </Pressable>
                 );

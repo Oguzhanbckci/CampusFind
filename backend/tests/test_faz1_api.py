@@ -175,6 +175,16 @@ class _FakeAuthAdmin:
         self.db.tokens[f"tok-{email}"] = user
         return SimpleNamespace(user=user)
 
+    def update_user_by_id(self, uid: str, attributes: dict) -> SimpleNamespace:
+        for user in self.db.auth_users_by_email.values():
+            if user.id == uid:
+                if "user_metadata" in attributes and isinstance(attributes["user_metadata"], dict):
+                    merged = dict(getattr(user, "user_metadata", {}) or {})
+                    merged.update(attributes["user_metadata"])
+                    user.user_metadata = merged
+                return SimpleNamespace(user=user)
+        raise ValueError("User not found")
+
 
 class _FakeAuth:
     def __init__(self, db: "_FakeSupabase") -> None:
@@ -199,6 +209,14 @@ class _FakeBucketClient:
 
     def get_public_url(self, path: str) -> str:
         return f"https://demo.supabase.co/storage/v1/object/public/{self.bucket}/{path}?"
+
+    def remove(self, paths: list[str]) -> list[dict]:
+        removed: list[dict] = []
+        for p in paths:
+            if (self.bucket, p) in self.storage.files:
+                del self.storage.files[(self.bucket, p)]
+                removed.append({"name": p})
+        return removed
 
 
 class _FakeStorage:
@@ -393,6 +411,48 @@ def test_upload_photo_base64_and_heic_passthrough() -> None:
     )
     assert heic_resp.status_code == 200
     assert heic_resp.json()["photo_url"].endswith(".heic")
+
+
+def test_profile_avatar_upload_and_delete() -> None:
+    fake_sb, client = _with_fake_supabase()
+    reg = client.post(
+        "/api/v1/auth/register",
+        json={
+            "full_name": "Oğuzhan Bıçakcı",
+            "email": "oguzhan@ogr.kastamonu.edu.tr",
+            "password": "Password123",
+        },
+    )
+    assert reg.status_code == 201
+    uid = reg.json()["id"]
+    headers = {"Authorization": "Bearer tok-oguzhan@ogr.kastamonu.edu.tr"}
+
+    img = Image.new("RGB", (800, 600), color=(200, 30, 30))
+    buf = BytesIO()
+    img.save(buf, format="JPEG")
+    b64_avatar = base64.b64encode(buf.getvalue()).decode("ascii")
+
+    up_resp = client.post(
+        "/api/v1/auth/avatar",
+        headers=headers,
+        json={"base64_data": b64_avatar, "mime_type": "image/jpeg"},
+    )
+    assert up_resp.status_code == 200
+    avatar_url = up_resp.json()["avatar_url"]
+    assert avatar_url is not None
+    assert f"avatars/{uid}.jpg" in avatar_url
+
+    stored_bytes, _ = fake_sb.storage.files[("item-photos", f"avatars/{uid}.jpg")]
+    with Image.open(BytesIO(stored_bytes)) as resized:
+        assert resized.size == (320, 320)
+
+    me_resp = client.get("/api/v1/auth/me", headers=headers)
+    assert me_resp.status_code == 200
+    assert me_resp.json()["avatar_url"] == avatar_url
+
+    del_resp = client.delete("/api/v1/auth/avatar", headers=headers)
+    assert del_resp.status_code == 200
+    assert del_resp.json()["avatar_url"] is None
 
 
 def test_items_crud_filters_and_owner_status_guard() -> None:

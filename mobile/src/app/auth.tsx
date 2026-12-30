@@ -1,7 +1,11 @@
+import { Ionicons } from '@expo/vector-icons';
+import { Image } from 'expo-image';
 import { useRouter } from 'expo-router';
-import { useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import {
   ActivityIndicator,
+  Animated,
+  Easing,
   KeyboardAvoidingView,
   Platform,
   Pressable,
@@ -14,10 +18,15 @@ import {
 } from 'react-native';
 
 import { isKastamonuEmail } from '@/constants/campus';
+import { getAppPalette, getCardShadow, KASTAMONU_UNI_LOGO } from '@/constants/ui-theme';
 import { useAuth } from '@/context/AuthContext';
+
+const USE_NATIVE_DRIVER = Platform.OS !== 'web';
 
 export default function AuthModalScreen() {
   const isDark = useColorScheme() === 'dark';
+  const palette = getAppPalette(isDark);
+  const cardShadow = getCardShadow(isDark);
   const router = useRouter();
   const { signIn, signUp } = useAuth();
 
@@ -25,38 +34,22 @@ export default function AuthModalScreen() {
   const [fullName, setFullName] = useState('');
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
+  const [showPassword, setShowPassword] = useState(false);
   const [submitting, setSubmitting] = useState(false);
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
 
-  const isKuEmail = isKastamonuEmail(email);
+  const heroAnim = useRef(new Animated.Value(0)).current;
 
-  const palette = isDark
-    ? {
-        bg: '#0B1120',
-        card: '#131C31',
-        border: '#24304D',
-        text: '#F8FAFC',
-        muted: '#94A3B8',
-        primary: '#3B82F6',
-        inputBg: '#0F172A',
-        successBg: '#064E3B',
-        successText: '#6EE7B7',
-        dangerBg: '#450A0A',
-        dangerText: '#FCA5A5',
-      }
-    : {
-        bg: '#F1F5F9',
-        card: '#FFFFFF',
-        border: '#E2E8F0',
-        text: '#0F172A',
-        muted: '#475569',
-        primary: '#2563EB',
-        inputBg: '#F8FAFC',
-        successBg: '#DCFCE7',
-        successText: '#166534',
-        dangerBg: '#FEE2E2',
-        dangerText: '#991B1B',
-      };
+  useEffect(() => {
+    Animated.timing(heroAnim, {
+      toValue: 1,
+      duration: 450,
+      easing: Easing.out(Easing.cubic),
+      useNativeDriver: USE_NATIVE_DRIVER,
+    }).start();
+  }, [heroAnim]);
+
+  const isKuEmail = isKastamonuEmail(email);
 
   async function handleSubmit() {
     if (!email.trim() || !password) {
@@ -87,12 +80,35 @@ export default function AuthModalScreen() {
     }
   }
 
+  const translateY = heroAnim.interpolate({ inputRange: [0, 1], outputRange: [18, 0] });
+
   return (
     <KeyboardAvoidingView
       style={[styles.container, { backgroundColor: palette.bg }]}
       behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
       <ScrollView contentContainerStyle={styles.scrollContent} keyboardShouldPersistTaps="handled">
-        <View style={styles.segmentRow}>
+        <Animated.View
+          style={[
+            styles.heroBanner,
+            {
+              backgroundColor: palette.heroBg,
+              borderColor: palette.heroBorder,
+              opacity: heroAnim,
+              transform: [{ translateY }],
+            },
+          ]}>
+          <View style={styles.heroGlowRed} />
+          <View style={styles.heroGlowBlue} />
+          <View style={styles.logoRing}>
+            <Image source={KASTAMONU_UNI_LOGO} style={styles.logoImg} contentFit="contain" />
+          </View>
+          <Text style={styles.heroBrand}>CampusFind</Text>
+          <Text style={styles.heroCaption}>
+            Kastamonu Üniversitesi · Kuzeykent Yerleşkesi{'\n'}Akıllı Kayıp Eşya Eşleştirme ve Bildirim Sistemi
+          </Text>
+        </Animated.View>
+
+        <View style={[styles.segmentTrack, { backgroundColor: palette.trackBg }]}>
           {(['login', 'register'] as const).map((key) => {
             const active = mode === key;
             return (
@@ -104,84 +120,133 @@ export default function AuthModalScreen() {
                 }}
                 style={[
                   styles.segmentBtn,
-                  {
-                    backgroundColor: active ? palette.primary : palette.card,
-                    borderColor: active ? palette.primary : palette.border,
-                  },
+                  active && [styles.segmentBtnActive, { backgroundColor: palette.card }, cardShadow],
                 ]}>
-                <Text style={[styles.segmentText, { color: active ? '#FFFFFF' : palette.text }]}>
-                  {key === 'login' ? 'Giriş Yap' : 'Kayıt Ol'}
+                <Text
+                  style={[
+                    styles.segmentText,
+                    { color: active ? palette.primary : palette.muted },
+                  ]}>
+                  {key === 'login' ? 'Giriş Yap' : 'Yeni Hesap Oluştur'}
                 </Text>
               </Pressable>
             );
           })}
         </View>
 
-        <View style={[styles.card, { backgroundColor: palette.card, borderColor: palette.border }]}>
+        <View
+          style={[
+            styles.card,
+            { backgroundColor: palette.card, borderColor: palette.border },
+            cardShadow,
+          ]}>
           {mode === 'register' && (
-            <>
+            <View style={styles.fieldGroup}>
               <Text style={[styles.label, { color: palette.text }]}>Ad Soyad</Text>
-              <TextInput
-                value={fullName}
-                onChangeText={setFullName}
-                placeholder="Örn: Oğuzhan B."
-                placeholderTextColor={palette.muted}
-                style={[styles.input, { backgroundColor: palette.inputBg, borderColor: palette.border, color: palette.text }]}
-              />
-            </>
+              <View
+                style={[
+                  styles.inputRow,
+                  { backgroundColor: palette.inputBg, borderColor: palette.border },
+                ]}>
+                <Ionicons name="person-outline" size={18} color={palette.muted} />
+                <TextInput
+                  value={fullName}
+                  onChangeText={setFullName}
+                  placeholder="Örn: Oğuzhan Bıçakcı"
+                  placeholderTextColor={palette.muted}
+                  style={[styles.input, { color: palette.text }]}
+                />
+              </View>
+            </View>
           )}
 
-          <Text style={[styles.label, { color: palette.text }]}>E-posta</Text>
-          <TextInput
-            value={email}
-            onChangeText={setEmail}
-            autoCapitalize="none"
-            keyboardType="email-address"
-            placeholder="ornek@ogr.kastamonu.edu.tr"
-            placeholderTextColor={palette.muted}
-            style={[styles.input, { backgroundColor: palette.inputBg, borderColor: palette.border, color: palette.text }]}
-          />
+          <View style={styles.fieldGroup}>
+            <Text style={[styles.label, { color: palette.text }]}>E-posta Adresi</Text>
+            <View
+              style={[
+                styles.inputRow,
+                { backgroundColor: palette.inputBg, borderColor: palette.border },
+              ]}>
+              <Ionicons name="mail-outline" size={18} color={palette.muted} />
+              <TextInput
+                value={email}
+                onChangeText={setEmail}
+                autoCapitalize="none"
+                keyboardType="email-address"
+                placeholder="ornek@ogr.kastamonu.edu.tr"
+                placeholderTextColor={palette.muted}
+                style={[styles.input, { color: palette.text }]}
+              />
+            </View>
+          </View>
 
-          {mode === 'register' && isKuEmail && (
-            <View style={[styles.infoBox, { backgroundColor: palette.successBg }]}>
-              <Text style={[styles.infoText, { color: palette.successText }]}>
-                Kastamonu Üniversitesi e-postası algılandı — hesabına “Kastamonu Üni. Onaylı” rozeti tanımlanacak.
+          {isKuEmail && (
+            <View style={[styles.kuBadgeStrip, { backgroundColor: palette.emeraldSoft }]}>
+              <Image source={KASTAMONU_UNI_LOGO} style={styles.miniKuLogo} contentFit="contain" />
+              <Text style={[styles.infoText, { color: palette.emerald }]}>
+                Kastamonu Üniversitesi kurumsal hesabı algılandı — resmi üniversite rozeti tanımlanacak.
               </Text>
             </View>
           )}
 
-          <Text style={[styles.label, { color: palette.text }]}>Şifre</Text>
-          <TextInput
-            value={password}
-            onChangeText={setPassword}
-            secureTextEntry
-            placeholder="En az 6 karakter"
-            placeholderTextColor={palette.muted}
-            style={[styles.input, { backgroundColor: palette.inputBg, borderColor: palette.border, color: palette.text }]}
-          />
+          <View style={styles.fieldGroup}>
+            <Text style={[styles.label, { color: palette.text }]}>Şifre</Text>
+            <View
+              style={[
+                styles.inputRow,
+                { backgroundColor: palette.inputBg, borderColor: palette.border },
+              ]}>
+              <Ionicons name="lock-closed-outline" size={18} color={palette.muted} />
+              <TextInput
+                value={password}
+                onChangeText={setPassword}
+                secureTextEntry={!showPassword}
+                placeholder="En az 6 karakter"
+                placeholderTextColor={palette.muted}
+                style={[styles.input, { color: palette.text }]}
+              />
+              <Pressable onPress={() => setShowPassword((prev) => !prev)} hitSlop={8}>
+                <Ionicons
+                  name={showPassword ? 'eye-off-outline' : 'eye-outline'}
+                  size={19}
+                  color={palette.muted}
+                />
+              </Pressable>
+            </View>
+          </View>
 
           {errorMessage && (
-            <View style={[styles.infoBox, { backgroundColor: palette.dangerBg }]}>
-              <Text style={[styles.infoText, { color: palette.dangerText }]}>{errorMessage}</Text>
+            <View style={[styles.infoBox, { backgroundColor: palette.crimsonSoft }]}>
+              <Ionicons name="alert-circle-outline" size={17} color={palette.crimson} />
+              <Text style={[styles.infoText, { color: palette.crimson }]}>{errorMessage}</Text>
             </View>
           )}
 
           <Pressable
             onPress={() => void handleSubmit()}
             disabled={submitting}
-            style={[styles.primaryButton, { backgroundColor: palette.primary, opacity: submitting ? 0.8 : 1 }]}>
+            style={({ pressed }) => [
+              styles.primaryButton,
+              {
+                backgroundColor: palette.primary,
+                opacity: submitting || pressed ? 0.85 : 1,
+              },
+            ]}>
             {submitting ? (
               <ActivityIndicator color="#FFFFFF" />
             ) : (
-              <Text style={styles.primaryButtonText}>
-                {mode === 'login' ? 'Giriş Yap' : 'Hesap Oluştur'}
-              </Text>
+              <>
+                <Text style={styles.primaryButtonText}>
+                  {mode === 'login' ? 'Hesabıma Giriş Yap' : 'Kayıt Ol ve Başla'}
+                </Text>
+                <Ionicons name="arrow-forward" size={17} color="#FFFFFF" />
+              </>
             )}
           </Pressable>
 
           {mode === 'register' && (
             <Text style={[styles.hint, { color: palette.muted }]}>
-              Demo kolaylığı için her e-posta kabul edilir; `@kastamonu.edu.tr` ve `@ogr.kastamonu.edu.tr` hesapları onaylı rozet alır.
+              Sunum kolaylığı için tüm e-postalarla kayıt açıktır; `@kastamonu.edu.tr` ve `@ogr.kastamonu.edu.tr` hesaplarına üniversite logosu rozeti verilir.
             </Text>
           )}
         </View>
@@ -192,16 +257,103 @@ export default function AuthModalScreen() {
 
 const styles = StyleSheet.create({
   container: { flex: 1 },
-  scrollContent: { padding: 20, gap: 16 },
-  segmentRow: { flexDirection: 'row', gap: 10 },
-  segmentBtn: { flex: 1, paddingVertical: 12, borderRadius: 12, borderWidth: 1, alignItems: 'center' },
-  segmentText: { fontSize: 14, fontWeight: '700' },
-  card: { borderRadius: 16, borderWidth: 1, padding: 16, gap: 10 },
-  label: { fontSize: 13, fontWeight: '700' },
-  input: { borderRadius: 10, borderWidth: 1, paddingHorizontal: 12, paddingVertical: 11, fontSize: 14 },
-  infoBox: { borderRadius: 10, padding: 10 },
-  infoText: { fontSize: 12, lineHeight: 17, fontWeight: '600' },
-  primaryButton: { borderRadius: 12, paddingVertical: 14, alignItems: 'center', marginTop: 6 },
-  primaryButtonText: { color: '#FFFFFF', fontSize: 15, fontWeight: '700' },
-  hint: { fontSize: 11, lineHeight: 16, textAlign: 'center', marginTop: 4 },
+  scrollContent: { padding: 18, gap: 16, paddingBottom: 36 },
+  heroBanner: {
+    borderRadius: 22,
+    borderWidth: 1,
+    paddingVertical: 22,
+    paddingHorizontal: 18,
+    alignItems: 'center',
+    gap: 8,
+    overflow: 'hidden',
+  },
+  heroGlowRed: {
+    position: 'absolute',
+    top: -60,
+    right: -50,
+    width: 170,
+    height: 170,
+    borderRadius: 85,
+    backgroundColor: 'rgba(220, 38, 38, 0.22)',
+  },
+  heroGlowBlue: {
+    position: 'absolute',
+    bottom: -60,
+    left: -50,
+    width: 170,
+    height: 170,
+    borderRadius: 85,
+    backgroundColor: 'rgba(37, 99, 235, 0.22)',
+  },
+  logoRing: {
+    width: 72,
+    height: 72,
+    borderRadius: 36,
+    backgroundColor: '#FFFFFF',
+    padding: 3,
+    marginBottom: 2,
+  },
+  logoImg: { width: '100%', height: '100%' },
+  heroBrand: { color: '#FFFFFF', fontSize: 24, fontWeight: '900', letterSpacing: -0.4 },
+  heroCaption: {
+    color: '#CBD5E1',
+    fontSize: 12.5,
+    lineHeight: 18,
+    textAlign: 'center',
+    fontWeight: '500',
+  },
+  segmentTrack: {
+    flexDirection: 'row',
+    borderRadius: 14,
+    padding: 4,
+    gap: 4,
+  },
+  segmentBtn: {
+    flex: 1,
+    paddingVertical: 10,
+    borderRadius: 11,
+    alignItems: 'center',
+  },
+  segmentBtnActive: {},
+  segmentText: { fontSize: 13.5, fontWeight: '800' },
+  card: { borderRadius: 22, borderWidth: 1, padding: 18, gap: 13 },
+  fieldGroup: { gap: 6 },
+  label: { fontSize: 12.5, fontWeight: '700' },
+  inputRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 9,
+    borderRadius: 13,
+    borderWidth: 1,
+    paddingHorizontal: 13,
+    height: 48,
+  },
+  input: { flex: 1, fontSize: 14, height: '100%' },
+  kuBadgeStrip: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 9,
+    borderRadius: 12,
+    padding: 10,
+  },
+  miniKuLogo: { width: 24, height: 24, borderRadius: 12 },
+  infoBox: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 8,
+    borderRadius: 12,
+    padding: 11,
+  },
+  infoText: { flex: 1, fontSize: 12, lineHeight: 17, fontWeight: '600' },
+  primaryButton: {
+    borderRadius: 14,
+    paddingVertical: 14,
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 8,
+    marginTop: 4,
+  },
+  primaryButtonText: { color: '#FFFFFF', fontSize: 15, fontWeight: '800' },
+  hint: { fontSize: 11.5, lineHeight: 16, textAlign: 'center', marginTop: 2 },
 });

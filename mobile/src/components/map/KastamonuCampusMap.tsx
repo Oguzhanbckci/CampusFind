@@ -223,15 +223,15 @@ function buildLeafletHtml(
     const markerIndex = {};
 
     DATA.markers.forEach(function(m) {
-      if (DATA.mode === 'hotspot' && m.activeTotal > 0) {
-        const radius = Math.min(110, 42 + m.activeTotal * 20);
+      if (DATA.mode !== 'picker' && m.activeTotal > 0) {
+        const radius = Math.min(105, 40 + m.activeTotal * 18);
         const color = m.lost >= m.found ? '#ef4444' : '#10b981';
         L.circle([m.lat, m.lng], {
           radius: radius,
           color: color,
           fillColor: color,
-          fillOpacity: 0.25,
-          weight: 2,
+          fillOpacity: 0.20,
+          weight: 1.5,
           interactive: false,
         }).addTo(map);
       }

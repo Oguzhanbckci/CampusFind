@@ -30,16 +30,22 @@ def _fetch_party(
     *,
     include_trust_warning: bool = False,
 ) -> ClaimPartyOut | None:
-    res = (
-        sb.table("users")
-        .select("id,full_name,is_campus_verified")
-        .eq("id", user_id)
-        .limit(1)
-        .execute()
-    )
-    if not res.data:
+    row: dict[str, Any] | None = None
+    for cols in (
+        "id,full_name,is_campus_verified,avatar_url",
+        "id,full_name,is_campus_verified",
+    ):
+        try:
+            res = sb.table("users").select(cols).eq("id", user_id).limit(1).execute()
+            if res.data:
+                row = dict(res.data[0])
+            break
+        except Exception as exc:
+            if "avatar_url" in cols and "avatar_url" in str(exc).lower():
+                continue
+            raise
+    if not row:
         return None
-    row = res.data[0]
     trust_score = 100
     flag_status = "NONE"
     warning: str | None = None
@@ -54,6 +60,7 @@ def _fetch_party(
         id=str(row["id"]),
         full_name=str(row.get("full_name") or "Kullanıcı"),
         is_campus_verified=bool(row.get("is_campus_verified", False)),
+        avatar_url=row.get("avatar_url"),
         trust_score=trust_score,
         flag_status=flag_status,  # type: ignore[arg-type]
         trust_warning=warning,
@@ -130,8 +137,19 @@ def hydrate_claim(sb: Client, claim_row: dict[str, Any], viewer_id: str) -> Clai
     # Guven uyarisi bulan kisiye veya talep sahibinin kendi profilinde gorunur
     show_trust = viewer_id == finder_id or viewer_id == claimer_id
 
+    claim_id_str = str(claim_row["id"])
+    msgs_res = (
+        sb.table("messages")
+        .select("id,sender_id,content,created_at")
+        .eq("claim_id", claim_id_str)
+        .order("created_at", desc=True)
+        .execute()
+    )
+    msg_rows = msgs_res.data or []
+    latest_msg = msg_rows[0] if msg_rows else None
+
     return ClaimOut(
-        id=str(claim_row["id"]),
+        id=claim_id_str,
         match_id=str(claim_row["match_id"]),
         claimer_id=claimer_id,
         finder_id=finder_id,
@@ -145,6 +163,10 @@ def hydrate_claim(sb: Client, claim_row: dict[str, Any], viewer_id: str) -> Clai
         handover_code=visible_code,
         is_resolved=is_resolved,
         resolved_at=resolved_at,
+        last_message=str(latest_msg["content"]) if latest_msg else None,
+        last_message_at=latest_msg.get("created_at") if latest_msg else None,
+        last_message_sender_id=str(latest_msg["sender_id"]) if latest_msg else None,
+        message_count=len(msg_rows),
         created_at=claim_row.get("created_at"),
     )
 
@@ -367,6 +389,10 @@ def list_claims_for_user(sb: Client, current_user: UserProfile) -> list[ClaimOut
         hydrated = hydrate_claim(sb, row, current_user.id)
         if hydrated.claimer_id == current_user.id or hydrated.finder_id == current_user.id:
             out.append(hydrated)
+    out.sort(
+        key=lambda c: str(c.last_message_at or c.created_at or ""),
+        reverse=True,
+    )
     return out
 
 
@@ -388,7 +414,7 @@ def review_claim(
     claim_id: str,
     decision: str,
 ) -> ClaimOut:
-    claim_row, match_row, _, found_row = _get_claim_with_parties(sb, claim_id)
+    claim_row, match_row, lost_row, found_row = _get_claim_with_parties(sb, claim_id)
     if not found_row or str(found_row["user_id"]) != current_user.id:
         raise HTTPException(
             status_code=403,
@@ -405,6 +431,8 @@ def review_claim(
         ).eq("id", claim_id).execute()
         sb.table("matches").update({"status": "CONFIRMED"}).eq("id", match_id).execute()
         sb.table("items").update({"status": "CLAIMED"}).eq("id", str(found_row["id"])).execute()
+        if lost_row:
+            sb.table("items").update({"status": "CLAIMED"}).eq("id", str(lost_row["id"])).execute()
 
         claim_row["status"] = "APPROVED"
         claim_row["handover_code"] = handover_code

@@ -23,6 +23,7 @@ export interface UserProfile {
   full_name: string;
   email: string;
   is_campus_verified: boolean;
+  avatar_url?: string | null;
   trust_score?: number;
   flag_status?: TrustFlagStatus;
   created_at?: string | null;
@@ -38,6 +39,7 @@ export interface ClaimParty {
   id: string;
   full_name: string;
   is_campus_verified: boolean;
+  avatar_url?: string | null;
   trust_score?: number;
   flag_status?: TrustFlagStatus;
   trust_warning?: string | null;
@@ -211,6 +213,10 @@ export interface ClaimRecord {
   handover_code?: string | null;
   is_resolved: boolean;
   resolved_at?: string | null;
+  last_message?: string | null;
+  last_message_at?: string | null;
+  last_message_sender_id?: string | null;
+  message_count?: number;
   created_at?: string | null;
 }
 
