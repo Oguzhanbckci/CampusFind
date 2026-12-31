@@ -72,10 +72,11 @@ def main() -> int:
         all_ok = False
         print(f"[HATA] campus_locations kontrol edilemedi: {exc}")
 
-    # 003_rls_custody_and_trust.sql sutun kontrolleri
+    # 003 ve 004 migration sutun kontrolleri
     for tbl, cols in [
         ("items", "custody_type,custody_note"),
         ("users", "trust_score,flag_status,claims_total,claims_rejected,claims_successful"),
+        ("users", "avatar_url"),
     ]:
         try:
             sb.table(tbl).select(cols).limit(1).execute()

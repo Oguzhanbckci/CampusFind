@@ -18,6 +18,9 @@ const looksLikePlaceholder = (value: string): boolean =>
 
 const supabaseUrl = normalizeSupabaseUrl(rawSupabaseUrl);
 
+export const SUPABASE_PROJECT_URL = supabaseUrl;
+export const SUPABASE_ANON_KEY = supabaseAnonKey;
+
 export const isSupabaseConfigured: boolean =
   !looksLikePlaceholder(supabaseUrl) && !looksLikePlaceholder(supabaseAnonKey);
 
