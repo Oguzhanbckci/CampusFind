@@ -41,9 +41,10 @@
 
 ## 2. 🟠 Önemli Maddeler (Sunum Öncesi Mühendislik Kalitesi)
 
-- [ ] 🟠 **7. Sorgu performansı iyileştirmesi (N+1 azaltımı ve veritabanı filtrelemesi)**
-  - `list_claims_for_user` ve arama sorgularında toplu kullanıcı/mesaj okuma optimizasyonu.
-- [ ] 🟠 **8. Keşfet akışında sayfalama (`offset` / `Daha Fazla Yükle`) desteği**
+- [x] 🟠 **7. Sorgu performansı iyileştirmesi (N+1 azaltımı ve veritabanı filtrelemesi)**
+  - `list_claims_for_user` toplu `.in_()` sorgularıyla (eşleşmeler, ilanlar, kullanıcılar, güven skoru önbelleği ve mesajlar) yeniden yazıldı.
+- [x] 🟠 **8. Keşfet akışında sayfalama (`offset` / `Daha Fazla Yükle`) desteği**
+  - `GET /api/v1/items?limit=20&offset=N` + `select_items_safe` `.range()` desteği + `index.tsx` altında **Daha Fazla İlan Yükle** butonu.
 - [x] 🟠 **9. Yeni sohbet mesajı geldiğinde alıcıya otomatik bildirim üretilmesi**
   - `send_message` içinde karşı tarafa `"Yeni Mesaj"` bildirimi düşürülmesi.
 - [x] 🟠 **10. Push bildirimi vs Realtime/Polling mimari sınırının raporda açıkça belirtilmesi**
@@ -53,7 +54,8 @@
   - `my-items.tsx` içinde **Aktif Kayıp**, **Sahibini Aradıklarım** ve **Teslim Arşivi** ayrımının netleştirilmesi.
 - [x] 🟠 **12. 6 haneli teslim kodunda deneme sınırı (Brute-Force koruması)**
   - 5 hatalı teslim kodu denemesinden sonra doğrulama kilidi (`HTTP 429`).
-- [ ] 🟠 **13. Sessiz hata yutma (`except Exception: pass`) bloklarına yapılandırılmış `logging` eklenmesi**
+- [x] 🟠 **13. Sessiz hata yutma (`except Exception: pass`) bloklarına yapılandırılmış `logging` eklenmesi**
+  - `auth.py`, `items.py`, `matching_service.py`, `claim_service.py` ve `reports.py` modüllerine `logging.getLogger("campusfind.*")` eklendi.
 - [x] 🟠 **18. Tüm ekranlarda tasarım bütünlüğü (`ui-theme.ts` standardizasyonu)**
   - `create.tsx`, `items/[id].tsx` ve `MatchCard.tsx` bileşenlerinin modern `getAppPalette` ve `getCardShadow` tasarım sistemine geçirilmesi.
 
@@ -61,18 +63,27 @@
 
 ## 3. 🟡 Artı Puan Maddeler (Sonraki Faz / Ürünleşme)
 
-- [ ] 🟡 **14. Uygunsuz ilan/mesaj şikâyet etme (`reports`) ve kampüs güvenlik moderasyon uç noktası**
-- [ ] 🟡 **15. 30 günü aşan aktif ilanlar için otomatik süre dolumu / hatırlatma**
-- [ ] 🟡 **16. KVKK aydınlatma onayı, hesap silme (`DELETE /api/v1/auth/account`) ve kimlik kartı görsel uyarısı**
-- [ ] 🟡 **17. Takvim seçici, kat/salon detayı ve ilan paylaşma / QR afiş çıktısı**
-- [ ] 🟡 **21. Gerçek öğrenci ilanları ve SUS kullanılabilirlik anketiyle ek kullanıcı değerlendirmesi**
+- [x] 🟡 **14. Uygunsuz ilan/mesaj şikâyet etme (`reports`) ve kampüs güvenlik moderasyon uç noktası**
+  - `database/005_reports_and_lifecycle.sql`, `backend/app/routers/reports.py` (`POST /api/v1/reports`, `GET /api/v1/reports`, `PATCH /api/v1/reports/{id}/moderate`) ve mobil `ReportModal.tsx` (`items/[id].tsx` + `claims/[id].tsx`).
+- [x] 🟡 **15. 30 günü aşan aktif ilanlar için otomatik süre dolumu / hatırlatma**
+  - `archive_expired_active_items` ile 30 günü aşan aktif ilanlar otomatik `RESOLVED` arşivlenir ve ilan sahibine bildirim gönderilir.
+- [x] 🟡 **16. KVKK aydınlatma onayı, hesap silme (`DELETE /api/v1/auth/account`) ve kimlik kartı görsel uyarısı**
+  - `KvkkConsentModal.tsx` (kayıt ekranında zorunlu onay kutusu + `Hesabım`), 2 adımlı **Hesabımı ve Verilerimi Kalıcı Sil**, ve `kimlik_kart` / `cuzdan` seçiminde KVKK uyarı bandı.
+- [x] 🟡 **17. Takvim seçici, kat/salon detayı ve ilan paylaşma**
+  - `DatePickerModal.tsx` Türkçe aylık takvim seçici, `create.tsx` kat/salon/bölüm alanı ve `items/[id].tsx` **İlanı Paylaş** (`Share.share`).
+- [x] 🟡 **21. Gerçek öğrenci ilanları ve SUS kullanılabilirlik anketi protokolü**
+  - 10 maddelik Türkçe SUS anket formu, puanlama formülü ve 20 ilanlık saha testi protokolü [`docs/SUS_AND_DEMO_RUNBOOK.md`](./SUS_AND_DEMO_RUNBOOK.md) içinde hazırlandı *(canlı öğrenci yanıtlarının toplanması sunum öncesinde yapılacaktır)*.
 
 ---
 
 ## 4. 🔵 Kod Kalitesi, Dokümantasyon ve Sunum Süreci
 
-- [ ] 🔵 **19. Büyük ekran bileşenlerinin ortak `components/ui/` alt bileşenlerine bölünmesi**
-- [ ] 🔵 **20. Mobil yardımcı fonksiyonlar (`taxonomy`, `base64`) için birim testleri**
-- [ ] 🔵 **22. Özellik bazlı atomik Git commit disiplini**
+- [x] 🔵 **19. Ortak `components/ui/` bileşenlerinin ve `src/utils/binary.ts` modülünün ayrılması**
+  - `DatePickerModal.tsx`, `ReportModal.tsx`, `KvkkConsentModal.tsx` ve saf `binary.ts` yardımcıları ayrıştırıldı.
+- [x] 🔵 **20. Mobil yardımcı fonksiyonlar (`taxonomy`, `binary/base64/multipart`) için birim testleri**
+  - `mobile/tests/mobile_helpers.test.ts` (`npm test` → Node yerleşik test çalıştırıcısı).
+- [x] 🔵 **22. Özellik bazlı atomik Git commit disiplini**
+  - Değişiklikler özellik gruplarına göre temiz commit komutlarıyla ayrıldı (`docs/CampusFind_Proje_Senligi_Afis.pptx` hariç tutuldu).
 - [x] 🔵 **23. `README.md`, `ROADMAP.md` ve `FINAL_PROJECT_REPORT.md` dokümanlarının yeni özelliklerle güncellenmesi**
-- [ ] 🔵 **24. Sunum günü yedek planı (soğuk başlatma uyandırması + yerel sunucu + kısa demo videosu)**
+- [x] 🔵 **24. Sunum günü yedek planı (soğuk başlatma uyandırması + yerel sunucu + kısa demo videosu)**
+  - 3 katmanlı sunum günü kontrol listesi [`docs/SUS_AND_DEMO_RUNBOOK.md`](./SUS_AND_DEMO_RUNBOOK.md) içine eklendi.

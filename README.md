@@ -45,6 +45,9 @@ kampus-kayip-esya/
 ├── database/                        # Supabase PostgreSQL + pgvector SQL dosyaları
 │   ├── 001_schema.sql
 │   ├── 002_seed_kastamonu_campus.sql
+│   ├── 003_rls_custody_and_trust.sql
+│   ├── 004_storage_and_avatar.sql
+│   ├── 005_reports_and_lifecycle.sql
 │   └── README.md
 ├── docs/                            # Tüm proje dokümantasyonu
 │   ├── PROJECT_BRIEF.md
@@ -89,6 +92,7 @@ npx expo start -c
 - [`docs/ROADMAP.md`](./docs/ROADMAP.md) — Hafta 1–10 işaretlenebilir yol haritası
 - [`docs/TODO_REVIEW.md`](./docs/TODO_REVIEW.md) — 1. Tur inceleme sonrası eksikler, tavsiyeler ve güvenilirlik skoru takip listesi (%100 tamamlandı)
 - [`docs/TODO_REVIEW_2.md`](./docs/TODO_REVIEW_2.md) — 2. Tur akademik inceleme (24 maddelik güvenlik, mimari, UX ve raporlama yol haritası)
+- [`docs/SUS_AND_DEMO_RUNBOOK.md`](./docs/SUS_AND_DEMO_RUNBOOK.md) — Türkçe SUS kullanılabilirlik anketi, 20 ilanlık saha testi ve sunum günü 3 katmanlı yedek planı
 - [`docs/PRESENTATION_AND_REPORT_NOTES.md`](./docs/PRESENTATION_AND_REPORT_NOTES.md) — Canlı matematik slaytı (B3), Anti-Abuse rapor bölümü (C5) ve V1 vs V2 özeti
 - [`docs/FINAL_PROJECT_REPORT.md`](./docs/FINAL_PROJECT_REPORT.md) — Tam metin akademik final proje raporu (TR/EN özet, mimari, formüller, deney sonuçları)
 - [`docs/HUGGINGFACE_DEPLOY_GUIDE.md`](./docs/HUGGINGFACE_DEPLOY_GUIDE.md) — 0 TL Hugging Face Spaces (Docker + CPU OpenCLIP) 7/24 bulut deploy rehberi
