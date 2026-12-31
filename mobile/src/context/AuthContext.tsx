@@ -10,6 +10,7 @@ import {
 
 import { isKastamonuEmail } from '@/constants/campus';
 import {
+  deleteMyAccount,
   fetchMe,
   registerUser,
   removeProfileAvatar,
@@ -29,6 +30,7 @@ interface AuthContextValue {
   refreshProfile: () => Promise<void>;
   updateAvatar: (asset: PhotoAssetInput) => Promise<void>;
   clearAvatar: () => Promise<void>;
+  deleteAccount: () => Promise<void>;
 }
 
 const AuthContext = createContext<AuthContextValue | null>(null);
@@ -160,6 +162,14 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     setProfile((prev) => (prev ? { ...prev, avatar_url: null } : prev));
   }, [session?.access_token]);
 
+  const deleteAccount = useCallback(async () => {
+    if (!session?.access_token) {
+      throw new Error('Hesap silmek için giriş yapmış olmalısın.');
+    }
+    await deleteMyAccount(session.access_token);
+    await signOut();
+  }, [session?.access_token, signOut]);
+
   return (
     <AuthContext.Provider
       value={{
@@ -173,6 +183,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         refreshProfile,
         updateAvatar,
         clearAvatar,
+        deleteAccount,
       }}>
       {children}
     </AuthContext.Provider>

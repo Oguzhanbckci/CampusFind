@@ -19,6 +19,7 @@ import {
 } from 'react-native';
 import QRCode from 'react-native-qrcode-svg';
 
+import { ReportModal } from '@/components/ui/ReportModal';
 import {
   getAppPalette,
   getCardShadow,
@@ -62,6 +63,7 @@ export default function ClaimDetailScreen() {
   const [handoverInput, setHandoverInput] = useState('');
   const [showHandoverPanel, setShowHandoverPanel] = useState(false);
   const [scannerOpen, setScannerOpen] = useState(false);
+  const [reportOpen, setReportOpen] = useState(false);
   const [loading, setLoading] = useState(true);
   const [busy, setBusy] = useState(false);
   const [sendingMsg, setSendingMsg] = useState(false);
@@ -315,8 +317,31 @@ export default function ClaimDetailScreen() {
               </Text>
             </Pressable>
           )}
+
+          <Pressable
+            onPress={() => setReportOpen(true)}
+            hitSlop={8}
+            accessibilityLabel="Sohbeti Bildir"
+            style={{
+              width: 30,
+              height: 30,
+              borderRadius: 15,
+              backgroundColor: palette.crimsonSoft,
+              alignItems: 'center',
+              justifyContent: 'center',
+            }}>
+            <Ionicons name="flag-outline" size={15} color={palette.crimson} />
+          </Pressable>
         </View>
       </View>
+
+      <ReportModal
+        visible={reportOpen}
+        onClose={() => setReportOpen(false)}
+        targetType="CLAIM"
+        targetId={claim.id}
+        targetLabel={headerTitle}
+      />
 
       {/* Acilir Teslim QR / Kod Dogrulama Paneli */}
       {claim.status === 'APPROVED' && !claim.is_resolved && showHandoverPanel && (

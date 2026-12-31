@@ -19,6 +19,7 @@ import {
 import { SafeAreaView } from 'react-native-safe-area-context';
 
 import { KastamonuCampusMap } from '@/components/map/KastamonuCampusMap';
+import { DatePickerModal } from '@/components/ui/DatePickerModal';
 import { BUILDING_SHORT_NAMES, CUSTODY_LABELS, KASTAMONU_BUILDINGS } from '@/constants/campus';
 import { CATEGORY_TAXONOMY, COLORS } from '@/constants/taxonomy';
 import {
@@ -66,6 +67,8 @@ export default function CreateItemScreen() {
   const [locations, setLocations] = useState<CampusLocation[]>(KASTAMONU_BUILDINGS);
   const [locationId, setLocationId] = useState<number | null>(KASTAMONU_BUILDINGS[1].id);
   const [showMapPicker, setShowMapPicker] = useState(false);
+  const [floorDetail, setFloorDetail] = useState('');
+  const [datePickerOpen, setDatePickerOpen] = useState(false);
   const [eventDate, setEventDate] = useState(formatIsoDate(0));
   const [verificationQuestion, setVerificationQuestion] = useState('');
   const [custodyType, setCustodyType] = useState<CustodyType>('WITH_FINDER');
@@ -86,6 +89,7 @@ export default function CreateItemScreen() {
       setColor(null);
       setLocationId(locations[1]?.id ?? locations[0]?.id ?? KASTAMONU_BUILDINGS[1].id);
       setShowMapPicker(false);
+      setFloorDetail('');
       setVerificationQuestion('');
       setCustodyType('WITH_FINDER');
       setCustodyNote('');
@@ -204,10 +208,16 @@ export default function CreateItemScreen() {
         uploadedPhotoUrl = uploaded.photo_url;
       }
 
+      const cleanDesc = description.trim();
+      const cleanFloor = floorDetail.trim();
+      const combinedDescription = cleanFloor
+        ? `[Kat/Bölüm: ${cleanFloor}]${cleanDesc ? ` ${cleanDesc}` : ''}`
+        : cleanDesc || null;
+
       const created = await createItem(session.access_token, {
         type: itemType,
         title: title.trim(),
-        description: description.trim() || null,
+        description: combinedDescription,
         main_category: mainCategory,
         sub_category: subCategory,
         color,
@@ -617,6 +627,26 @@ export default function CreateItemScreen() {
                 );
               })}
             </View>
+
+            {(subCategory === 'kimlik_kart' || subCategory === 'cuzdan') && (
+              <View
+                style={{
+                  flexDirection: 'row',
+                  alignItems: 'flex-start',
+                  gap: 8,
+                  borderRadius: 12,
+                  padding: 11,
+                  backgroundColor: palette.amberSoft,
+                  borderWidth: 1,
+                  borderColor: palette.amber,
+                  marginTop: 4,
+                }}>
+                <Ionicons name="warning-outline" size={18} color={palette.amber} />
+                <Text style={{ flex: 1, fontSize: 12, lineHeight: 17, color: palette.amber, fontWeight: '600' }}>
+                  KVKK Uyarısı: Kimlik, öğrenci kartı veya banka kartı fotoğrafı yüklemeden önce T.C. Kimlik Numarası ve kart numaralarını kapatmanız önerilir.
+                </Text>
+              </View>
+            )}
           </View>
 
           <View
@@ -667,7 +697,49 @@ export default function CreateItemScreen() {
               })}
             </View>
 
-            <Text style={[styles.label, { color: palette.text }]}>Tarih</Text>
+            <Text style={[styles.label, { color: palette.text }]}>Kat / Salon / Detay (Opsiyonel)</Text>
+            <View style={styles.chipWrap}>
+              {['Zemin Kat', '1. Kat', '2. Kat', 'Amfi / Derslik', 'Kantin', 'Giriş / Bahçe', 'Bilmiyorum'].map(
+                (opt) => {
+                  const active = floorDetail === opt;
+                  return (
+                    <Pressable
+                      key={opt}
+                      onPress={() => setFloorDetail(active ? '' : opt)}
+                      style={[
+                        styles.chip,
+                        { backgroundColor: active ? palette.primary : palette.chipBg },
+                      ]}>
+                      <Text style={[styles.chipText, { color: active ? '#FFFFFF' : palette.text }]}>
+                        {opt}
+                      </Text>
+                    </Pressable>
+                  );
+                }
+              )}
+            </View>
+            <TextInput
+              value={floorDetail}
+              onChangeText={setFloorDetail}
+              placeholder="Örn: Sessiz salon, 204 nolu derslik..."
+              placeholderTextColor={palette.muted}
+              style={[
+                styles.input,
+                { backgroundColor: palette.inputBg, borderColor: palette.border, color: palette.text },
+              ]}
+            />
+
+            <View style={styles.labelRow}>
+              <Text style={[styles.label, { color: palette.text }]}>Tarih</Text>
+              <Pressable
+                onPress={() => setDatePickerOpen(true)}
+                style={[styles.mapToggleBtn, { borderColor: palette.primary }]}>
+                <Ionicons name="calendar-outline" size={14} color={palette.primary} />
+                <Text style={[styles.mapToggleText, { color: palette.primary }]}>
+                  Takvimden Seç
+                </Text>
+              </Pressable>
+            </View>
             <View style={styles.chipWrap}>
               {[
                 { label: 'Bugün', days: 0 },
@@ -692,16 +764,23 @@ export default function CreateItemScreen() {
                 );
               })}
             </View>
-            <TextInput
-              value={eventDate}
-              onChangeText={setEventDate}
-              placeholder="2026-12-31"
-              placeholderTextColor={palette.muted}
+            <Pressable
+              onPress={() => setDatePickerOpen(true)}
               style={[
                 styles.input,
-                { backgroundColor: palette.inputBg, borderColor: palette.border, color: palette.text },
-              ]}
-            />
+                {
+                  backgroundColor: palette.inputBg,
+                  borderColor: palette.border,
+                  flexDirection: 'row',
+                  alignItems: 'center',
+                  justifyContent: 'space-between',
+                },
+              ]}>
+              <Text style={{ color: palette.text, fontSize: 14, fontWeight: '700' }}>
+                {eventDate}
+              </Text>
+              <Ionicons name="calendar" size={18} color={palette.primary} />
+            </Pressable>
           </View>
 
           {itemType === 'FOUND' && (
@@ -806,6 +885,13 @@ export default function CreateItemScreen() {
           </Pressable>
         </ScrollView>
       </KeyboardAvoidingView>
+
+      <DatePickerModal
+        visible={datePickerOpen}
+        selectedDate={eventDate}
+        onSelectDate={setEventDate}
+        onClose={() => setDatePickerOpen(false)}
+      />
     </SafeAreaView>
   );
 }

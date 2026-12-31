@@ -17,6 +17,7 @@ import {
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
+import { KvkkConsentModal } from '@/components/ui/KvkkConsentModal';
 import {
   getAppPalette,
   getCardShadow,
@@ -57,7 +58,11 @@ export default function ProfileScreen() {
     updateAvatar,
     clearAvatar,
     refreshProfile,
+    deleteAccount,
   } = useAuth();
+
+  const [kvkkOpen, setKvkkOpen] = useState(false);
+  const [deletingAccount, setDeletingAccount] = useState(false);
 
   const [myItems, setMyItems] = useState<ItemRecord[]>([]);
   const [myClaims, setMyClaims] = useState<ClaimRecord[]>([]);
@@ -535,6 +540,83 @@ export default function ProfileScreen() {
                 </View>
               </Pressable>
             </View>
+
+            <View style={styles.menuSection}>
+              <Text style={[styles.menuSectionTitle, { color: palette.muted }]}>
+                GİZLİLİK VE KVKK
+              </Text>
+
+              <Pressable
+                onPress={() => setKvkkOpen(true)}
+                style={[
+                  styles.menuCard,
+                  { backgroundColor: palette.card, borderColor: palette.border },
+                  cardShadow,
+                ]}>
+                <View style={[styles.menuIconWrap, { backgroundColor: palette.chipBg }]}>
+                  <Ionicons name="document-text-outline" size={21} color={palette.text} />
+                </View>
+                <View style={styles.menuTextCol}>
+                  <Text style={[styles.menuTitle, { color: palette.text }]}>
+                    KVKK Aydınlatma Metni
+                  </Text>
+                  <Text style={[styles.menuSub, { color: palette.muted }]} numberOfLines={1}>
+                    Veri güvenliği, e-posta gizliliği ve hakların
+                  </Text>
+                </View>
+                <Ionicons name="chevron-forward" size={18} color={palette.muted} />
+              </Pressable>
+
+              <Pressable
+                disabled={deletingAccount}
+                onPress={() => {
+                  Alert.alert(
+                    'Hesabımı Kalıcı Sil',
+                    'Bu işlem geri alınamaz. Profilin, ilanların ve bildirimlerin kalıcı olarak silinecektir. Devam etmek istiyor musun?',
+                    [
+                      { text: 'Vazgeç', style: 'cancel' },
+                      {
+                        text: 'Evet, Hesabımı Sil',
+                        style: 'destructive',
+                        onPress: () => {
+                          setDeletingAccount(true);
+                          deleteAccount()
+                            .then(() => {
+                              Alert.alert('Hesap Silindi', 'Hesabın ve verilerin kalıcı olarak kaldırıldı.');
+                            })
+                            .catch((err) => {
+                              Alert.alert(
+                                'Hata',
+                                err instanceof Error ? err.message : 'Hesap silinemedi.'
+                              );
+                            })
+                            .finally(() => setDeletingAccount(false));
+                        },
+                      },
+                    ]
+                  );
+                }}
+                style={[
+                  styles.menuCard,
+                  { backgroundColor: palette.crimsonSoft, borderColor: palette.crimson },
+                ]}>
+                <View style={[styles.menuIconWrap, { backgroundColor: palette.card }]}>
+                  {deletingAccount ? (
+                    <ActivityIndicator size="small" color={palette.crimson} />
+                  ) : (
+                    <Ionicons name="trash-outline" size={20} color={palette.crimson} />
+                  )}
+                </View>
+                <View style={styles.menuTextCol}>
+                  <Text style={[styles.menuTitle, { color: palette.crimson }]}>
+                    Hesabımı ve Verilerimi Kalıcı Sil
+                  </Text>
+                  <Text style={[styles.menuSub, { color: palette.crimson }]} numberOfLines={1}>
+                    KVKK unutulma hakkı kapsamında silme
+                  </Text>
+                </View>
+              </Pressable>
+            </View>
           </>
         ) : (
           <View
@@ -728,6 +810,8 @@ export default function ProfileScreen() {
           </Pressable>
         </Pressable>
       </Modal>
+
+      <KvkkConsentModal visible={kvkkOpen} onClose={() => setKvkkOpen(false)} />
     </SafeAreaView>
   );
 }

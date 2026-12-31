@@ -30,6 +30,7 @@ import { fetchItems, fetchLocations } from '@/services/api';
 import type { CampusLocation, ItemRecord, ItemType } from '@/types/api.types';
 
 type TypeFilter = 'ALL' | ItemType;
+const PAGE_SIZE = 20;
 
 export default function FeedScreen() {
   const isDark = useColorScheme() === 'dark';
@@ -47,6 +48,8 @@ export default function FeedScreen() {
   const [locations, setLocations] = useState<CampusLocation[]>([]);
   const [items, setItems] = useState<ItemRecord[]>([]);
   const [loading, setLoading] = useState(true);
+  const [loadingMore, setLoadingMore] = useState(false);
+  const [hasMore, setHasMore] = useState(false);
   const [refreshing, setRefreshing] = useState(false);
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
 
@@ -71,10 +74,13 @@ export default function FeedScreen() {
           location_id: locationFilter ?? undefined,
           status: 'ACTIVE',
           q: appliedQuery || undefined,
-          limit: 50,
+          limit: PAGE_SIZE,
+          offset: 0,
         });
         // Bulunmus, teslim edilmis veya sahiplik surecine girmis ilanlar Kesfet'te gosterilmez
-        setItems(data.filter((item) => item.status === 'ACTIVE'));
+        const activeRows = data.filter((item) => item.status === 'ACTIVE');
+        setItems(activeRows);
+        setHasMore(data.length === PAGE_SIZE && activeRows.length >= 18);
       } catch (err) {
         const msg = err instanceof Error ? err.message : 'İlanlar yüklenemedi.';
         setErrorMessage(`${msg}\nSunucu bağlantısını kontrol edip tekrar dene.`);
@@ -85,6 +91,33 @@ export default function FeedScreen() {
     },
     [typeFilter, categoryFilter, locationFilter, appliedQuery]
   );
+
+  const loadMore = useCallback(async () => {
+    if (loadingMore || loading || !hasMore) return;
+    setLoadingMore(true);
+    try {
+      const nextPage = await fetchItems({
+        type: typeFilter === 'ALL' ? undefined : typeFilter,
+        main_category: categoryFilter ?? undefined,
+        location_id: locationFilter ?? undefined,
+        status: 'ACTIVE',
+        q: appliedQuery || undefined,
+        limit: PAGE_SIZE,
+        offset: items.length,
+      });
+      const activeNext = nextPage.filter((item) => item.status === 'ACTIVE');
+      setItems((prev) => {
+        const seen = new Set(prev.map((p) => p.id));
+        const uniqueNew = activeNext.filter((n) => !seen.has(n.id));
+        return [...prev, ...uniqueNew];
+      });
+      setHasMore(nextPage.length === PAGE_SIZE);
+    } catch {
+      setHasMore(false);
+    } finally {
+      setLoadingMore(false);
+    }
+  }, [loadingMore, loading, hasMore, typeFilter, categoryFilter, locationFilter, appliedQuery, items.length]);
 
   useEffect(() => {
     void loadLocations();
@@ -385,6 +418,38 @@ export default function FeedScreen() {
         renderItem={({ item }) => (
           <ItemCard item={item} onPress={() => router.push(`/items/${item.id}`)} />
         )}
+        ListFooterComponent={
+          hasMore && items.length > 0 ? (
+            <Pressable
+              onPress={() => void loadMore()}
+              disabled={loadingMore}
+              style={[
+                styles.emptyButton,
+                {
+                  alignSelf: 'center',
+                  marginTop: 14,
+                  backgroundColor: palette.card,
+                  borderWidth: 1,
+                  borderColor: palette.border,
+                  flexDirection: 'row',
+                  alignItems: 'center',
+                  gap: 8,
+                },
+                cardShadow,
+              ]}>
+              {loadingMore ? (
+                <ActivityIndicator size="small" color={palette.primary} />
+              ) : (
+                <>
+                  <Ionicons name="add-circle-outline" size={16} color={palette.primary} />
+                  <Text style={[styles.chipText, { color: palette.primary }]}>
+                    Daha Fazla İlan Yükle
+                  </Text>
+                </>
+              )}
+            </Pressable>
+          ) : undefined
+        }
         ListEmptyComponent={
           loading ? (
             <View style={styles.centerBox}>

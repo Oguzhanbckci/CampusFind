@@ -8,6 +8,7 @@ import {
   Modal,
   Pressable,
   ScrollView,
+  Share,
   StyleSheet,
   Text,
   TextInput,
@@ -16,6 +17,7 @@ import {
 } from 'react-native';
 
 import { MatchCard } from '@/components/matching/MatchCard';
+import { ReportModal } from '@/components/ui/ReportModal';
 import { CUSTODY_LABELS } from '@/constants/campus';
 import { COLORS, getCategoryDisplayLabel } from '@/constants/taxonomy';
 import { getAppPalette, KASTAMONU_UNI_LOGO } from '@/constants/ui-theme';
@@ -56,6 +58,7 @@ export default function ItemDetailScreen() {
   const [editCustodyNote, setEditCustodyNote] = useState('');
   const [savingEdit, setSavingEdit] = useState(false);
   const [deleting, setDeleting] = useState(false);
+  const [reportOpen, setReportOpen] = useState(false);
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
 
   const theme = getAppPalette(isDark);
@@ -462,6 +465,61 @@ export default function ItemDetailScreen() {
           <Text style={[styles.errorText, { color: palette.lostText }]}>{errorMessage}</Text>
         </View>
       )}
+
+      <View style={{ flexDirection: 'row', gap: 10 }}>
+        <Pressable
+          onPress={() => {
+            void Share.share({
+              message:
+                `[${item.type === 'LOST' ? 'KAYIP' : 'SAHİBİ ARANIYOR'}] ${item.title}\n` +
+                `Yerleşke: ${item.location?.name ?? 'Kastamonu Üni. Kuzeykent'}\n` +
+                `Tarih: ${item.event_date}\n` +
+                (item.brand ? `Marka: ${item.brand}\n` : '') +
+                `CampusFind uygulaması üzerinden iletişime geçebilirsiniz.`,
+            });
+          }}
+          style={[
+            styles.ownerButton,
+            {
+              flex: 1,
+              backgroundColor: palette.card,
+              borderWidth: 1,
+              borderColor: palette.border,
+              flexDirection: 'row',
+              justifyContent: 'center',
+              gap: 6,
+            },
+          ]}>
+          <Ionicons name="share-social-outline" size={16} color={palette.primary} />
+          <Text style={[styles.ownerButtonText, { color: palette.primary }]}>İlanı Paylaş</Text>
+        </Pressable>
+
+        {!isOwner && isAuthenticated && (
+          <Pressable
+            onPress={() => setReportOpen(true)}
+            style={[
+              styles.ownerButton,
+              {
+                flex: 1,
+                backgroundColor: palette.lostBg,
+                flexDirection: 'row',
+                justifyContent: 'center',
+                gap: 6,
+              },
+            ]}>
+            <Ionicons name="flag-outline" size={16} color={palette.lostText} />
+            <Text style={[styles.ownerButtonText, { color: palette.lostText }]}>Şikâyet Et</Text>
+          </Pressable>
+        )}
+      </View>
+
+      <ReportModal
+        visible={reportOpen}
+        onClose={() => setReportOpen(false)}
+        targetType="ITEM"
+        targetId={item.id}
+        targetLabel={item.title}
+      />
 
       {isOwner && (
         <View style={{ gap: 10 }}>

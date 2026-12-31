@@ -17,6 +17,7 @@ import {
   useColorScheme,
 } from 'react-native';
 
+import { KvkkConsentModal } from '@/components/ui/KvkkConsentModal';
 import { isKastamonuEmail } from '@/constants/campus';
 import { getAppPalette, getCardShadow, KASTAMONU_UNI_LOGO } from '@/constants/ui-theme';
 import { useAuth } from '@/context/AuthContext';
@@ -35,6 +36,8 @@ export default function AuthModalScreen() {
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   const [showPassword, setShowPassword] = useState(false);
+  const [kvkkAccepted, setKvkkAccepted] = useState(false);
+  const [kvkkOpen, setKvkkOpen] = useState(false);
   const [submitting, setSubmitting] = useState(false);
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
 
@@ -62,6 +65,10 @@ export default function AuthModalScreen() {
     }
     if (password.length < 6) {
       setErrorMessage('Şifre en az 6 karakter olmalıdır.');
+      return;
+    }
+    if (mode === 'register' && !kvkkAccepted) {
+      setErrorMessage('Kayıt olmak için KVKK aydınlatma metnini onaylamalısın.');
       return;
     }
 
@@ -215,6 +222,35 @@ export default function AuthModalScreen() {
             </View>
           </View>
 
+          {mode === 'register' && (
+            <View style={{ flexDirection: 'row', alignItems: 'flex-start', gap: 9 }}>
+              <Pressable
+                onPress={() => setKvkkAccepted((prev) => !prev)}
+                hitSlop={8}
+                style={{
+                  width: 22,
+                  height: 22,
+                  borderRadius: 6,
+                  borderWidth: 1.5,
+                  borderColor: kvkkAccepted ? palette.primary : palette.muted,
+                  backgroundColor: kvkkAccepted ? palette.primary : 'transparent',
+                  alignItems: 'center',
+                  justifyContent: 'center',
+                  marginTop: 1,
+                }}>
+                {kvkkAccepted && <Ionicons name="checkmark" size={14} color="#FFFFFF" />}
+              </Pressable>
+              <Text style={{ flex: 1, fontSize: 12, lineHeight: 17, color: palette.muted }}>
+                <Text
+                  onPress={() => setKvkkOpen(true)}
+                  style={{ color: palette.primary, fontWeight: '700', textDecorationLine: 'underline' }}>
+                  KVKK Aydınlatma Metni
+                </Text>
+                ’ni okudum; verilerimin kayıp eşya eşleştirme kapsamında işlenmesini onaylıyorum.
+              </Text>
+            </View>
+          )}
+
           {errorMessage && (
             <View style={[styles.infoBox, { backgroundColor: palette.crimsonSoft }]}>
               <Ionicons name="alert-circle-outline" size={17} color={palette.crimson} />
@@ -251,6 +287,8 @@ export default function AuthModalScreen() {
           )}
         </View>
       </ScrollView>
+
+      <KvkkConsentModal visible={kvkkOpen} onClose={() => setKvkkOpen(false)} />
     </KeyboardAvoidingView>
   );
 }

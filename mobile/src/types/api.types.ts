@@ -161,6 +161,7 @@ export interface ItemFilterParams {
   q?: string;
   mine?: boolean;
   limit?: number;
+  offset?: number;
 }
 
 export interface PhotoAssetInput {
@@ -261,4 +262,18 @@ export interface CampusStatsRecord {
   avg_resolution_hours?: number | null;
   hotspots: LocationHotspotRecord[];
   top_categories?: CategoryStatRecord[];
+}
+
+export type ReportReason =
+  | 'SPAM_FAKE'
+  | 'INAPPROPRIATE'
+  | 'ABUSE_HARASSMENT'
+  | 'WRONG_INFO'
+  | 'OTHER';
+
+export interface ReportCreatePayload {
+  target_type: 'ITEM' | 'CLAIM' | 'MESSAGE';
+  target_id: string;
+  reason: ReportReason;
+  details?: string | null;
 }
