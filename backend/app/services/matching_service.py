@@ -15,6 +15,7 @@ from app.core.config import get_settings
 from app.matching.v1_scorer import score_pair_v1
 from app.matching.v2_scorer import score_pair_v2_hybrid
 from app.matching.v2_visual import parse_pgvector, try_encode_text
+from app.routers.locations import KASTAMONU_TRUE_OSM_COORDS_BY_NAME
 from app.schemas import (
     CustodyType,
     FieldScoreDetail,
@@ -154,10 +155,15 @@ def _row_to_item_input(row: dict[str, Any]) -> ItemInput:
     loc_raw = row.get("location")
     location: LocationPoint | None = None
     if isinstance(loc_raw, dict) and loc_raw.get("name") is not None:
+        loc_name = str(loc_raw["name"])
+        true_lat, true_lng = KASTAMONU_TRUE_OSM_COORDS_BY_NAME.get(
+            loc_name,
+            (float(loc_raw["latitude"]), float(loc_raw["longitude"])),
+        )
         location = LocationPoint(
-            name=str(loc_raw["name"]),
-            latitude=float(loc_raw["latitude"]),
-            longitude=float(loc_raw["longitude"]),
+            name=loc_name,
+            latitude=true_lat,
+            longitude=true_lng,
         )
 
     _, _, clean_desc = extract_custody_fields(row)

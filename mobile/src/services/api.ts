@@ -126,6 +126,48 @@ export async function fetchMyTrust(accessToken: string): Promise<UserTrustSummar
   return (await response.json()) as UserTrustSummary;
 }
 
+export async function requestCampusOtp(
+  accessToken: string,
+  email?: string
+): Promise<{
+  sent: boolean;
+  target_email: string;
+  expires_in_seconds: number;
+  demo_otp_code?: string | null;
+  message: string;
+}> {
+  const response = await fetch(`${API_BASE_URL}/api/v1/auth/request-campus-otp`, {
+    method: 'POST',
+    headers: { ...authHeaders(accessToken), 'Content-Type': 'application/json' },
+    body: JSON.stringify(email ? { email } : {}),
+  });
+  if (!response.ok) {
+    throw new Error(await parseErrorMessage(response, 'Doğrulama kodu gönderilemedi'));
+  }
+  return (await response.json()) as {
+    sent: boolean;
+    target_email: string;
+    expires_in_seconds: number;
+    demo_otp_code?: string | null;
+    message: string;
+  };
+}
+
+export async function verifyCampusOtp(
+  accessToken: string,
+  code: string
+): Promise<UserProfile> {
+  const response = await fetch(`${API_BASE_URL}/api/v1/auth/verify-campus-otp`, {
+    method: 'POST',
+    headers: { ...authHeaders(accessToken), 'Content-Type': 'application/json' },
+    body: JSON.stringify({ code }),
+  });
+  if (!response.ok) {
+    throw new Error(await parseErrorMessage(response, 'Doğrulama kodu onaylanamadı'));
+  }
+  return (await response.json()) as UserProfile;
+}
+
 // ---- Ikili Gorsel Kodlama & Dogrudan Depolama Yardimcilari (Expo SDK 58 WinterCG Uyumlu) ----
 
 const BASE64_CHARS = 'ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/';
@@ -781,6 +823,23 @@ export async function verifyClaimHandover(
   );
   if (!response.ok) {
     throw new Error(await parseErrorMessage(response, 'Teslim kodu doğrulanamadı'));
+  }
+  return (await response.json()) as ClaimRecord;
+}
+
+export async function cancelClaim(
+  accessToken: string,
+  claimId: string
+): Promise<ClaimRecord> {
+  const response = await fetch(
+    `${API_BASE_URL}/api/v1/claims/${encodeURIComponent(claimId)}/cancel`,
+    {
+      method: 'POST',
+      headers: authHeaders(accessToken),
+    }
+  );
+  if (!response.ok) {
+    throw new Error(await parseErrorMessage(response, 'Talep iptal edilemedi'));
   }
   return (await response.json()) as ClaimRecord;
 }

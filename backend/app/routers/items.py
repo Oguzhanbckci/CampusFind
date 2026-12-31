@@ -316,6 +316,11 @@ def list_items(
         limit=search_limit,
     )
 
+    # Dogrudan talep acildiginda arka planda olusturulan yardimci kayitlari kullanici listelerinden gizle
+    rows = [
+        r for r in rows if not str(r.get("title") or "").startswith("Sahiplik Talebi: ")
+    ]
+
     if q and q.strip():
         needle = normalize_turkish(q)
         filtered: list[dict[str, Any]] = []

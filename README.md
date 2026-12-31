@@ -5,12 +5,12 @@
 ---
 
 ## Temel Özellikler (Faz 0–4 Tamamlandı)
-1. **Kuzeykent Yerleşkesi Sınır Kilitli Harita (0 TL OpenStreetMap):** OSM/Mapcarta referanslı 15 gerçek fakülte, kütüphane, yemekhane, spor tesisi, MYO, Teknokent ve ring durağı; `İlan Ver` ekranında haritadan bina seçimi, **Kayıp Yoğunluğu (Hotspot)** halkaları, **teslim oranı**, **ortalama teslim süresi** ve **kategori bazlı dağılım**.
-2. **Çift Yönlü Otomatik Eşleştirme (V1 & V2 Hibrit):** Eksik alanlara dayanıklı dinamik ağırlık normalizasyonu, kategori geçidi, Haversine mesafe, yakın renk matrisi, `RapidFuzz` + eşanlamlı sözlüğü, açıklanabilir `%` skor kırılımı ve lazy-loaded OpenCLIP (`POST /api/v2/match/hybrid`).
-3. **Akıllı Bildirim Merkezi:** Supabase Realtime + 12 saniyelik yedek yoklama + uygulama içi canlı banner + `expo-notifications` yerel bildirim.
-4. **Güvenli Teslim (Anti-Fraud) & Emanet Noktası:** *"Eşya Bende / Bina Danışmasına Bıraktım / Kampüs Güvenliğine Bıraktım"* seçeneği, gizli doğrulama sorusu → onay sonrası uygulama içi güvenli sohbet (`messages`) → **`QR kod` / 6 haneli teslim kodu** (`expo-camera` + `react-native-qrcode-svg`) ile iki ilanı birden `RESOLVED` kapatma.
-5. **Anti-Abuse Güvenilirlik Skoru & KVKK Güvenliği:** Ardışık reddedilen ve yanlış yanıtlı talepleri izleyen (`NONE` → `WATCH` → `RESTRICTED`, günlük kota) güven puanı motoru; `003_rls_custody_and_trust.sql` RLS politikaları ve herkese açık yanıtlarda e-posta gizleme.
-6. **Kastamonu Üniversitesi E-Posta Rozeti:** Demo kolaylığı için tüm e-postalar kabul edilir; `@kastamonu.edu.tr` ve `@ogr.kastamonu.edu.tr` hesapları otomatik **`Kastamonu Üni. Onaylı`** rozeti alır.
+1. **Kuzeykent Yerleşkesi Sınır Kilitli Tekil Harita (0 TL OpenStreetMap):** OSM referanslı 15 gerçek fakülte, kütüphane, yemekhane, spor tesisi, MYO, Teknokent ve ring durağı; `İlan Ver` ekranında haritadan bina seçimi, yoğunluk halkaları, **teslim oranı** ve **ortalama teslim süresi** (eşleşme algoritmasında gerçek OSM bina merkez koordinatları kullanılır).
+2. **Çift Yönlü Otomatik Eşleştirme (Canlı V1 + Deneysel V2 Hibrit):** 512 MB ücretsiz bulut sunucusunda (`ENABLE_CLIP_RUNTIME=false`) sıfır bellek taşmasıyla çalışan açıklanabilir V1 kural motoru; yüksek bellek/GPU ortamlarında (`ENABLE_CLIP_RUNTIME=true`) ve 50 çiftlik akademik deneyde devreye giren OpenCLIP (`ViT-B-32`, `POST /api/v2/match/hybrid`) görsel/çapraz-modal benzerlik motoru.
+3. **Akıllı Bildirim Merkezi & Mesaj Kutusu:** Supabase Realtime + akıllı yoklama + uygulama içi canlı banner; `"Kişi — Ürün"` (`Ali — Siyah JBL Kulaklık`) başlıklı mesajlaşma uygulaması görünümünde **Mesaj Kutusu**, son mesaj önizlemesi ve yeni sohbet mesajı bildirimleri.
+4. **Güvenli Teslim (Anti-Fraud), İptal Koruması & Emanet Noktası:** *"Eşya Bende / Bina Danışmasına Bıraktım / Kampüs Güvenliğine Bıraktım"* seçeneği, gizli doğrulama sorusu → onay sonrası güvenli sohbet → **5 hatalı deneme kilitli `QR kod` / 6 haneli teslim kodu**; askıda kalan talepler için **Talebi İptal Et** ve **7 gün otomatik zaman aşımı** ile ilanı `Keşfet`'e geri döndürme.
+5. **Anti-Abuse Güvenilirlik Skoru, Storage RLS & KVKK Güvenliği:** Ardışık reddedilen talepleri izleyen (`NONE` → `WATCH` → `RESTRICTED`) güven puanı motoru; `003_rls_custody_and_trust.sql` + `004_storage_and_avatar.sql` ile tablo ve `storage.objects` RLS politikaları, profil fotoğrafı (`320×320` sıkıştırmalı) ve e-posta gizleme.
+6. **Kastamonu Üniversitesi Kurumsal Rozet & 6 Haneli OTP Doğrulama:** Animasyonlu Kastamonu Üniversitesi açılış ekranı, resmi üniversite logosu rozeti ve `@kastamonu.edu.tr` / `@ogr.kastamonu.edu.tr` adresleri için 6 haneli OTP doğrulama uç noktaları.
 
 ---
 
@@ -87,7 +87,8 @@ npx expo start -c
 - [`docs/SETUP_GUIDE.md`](./docs/SETUP_GUIDE.md) — Sıfırdan kurulum, `.env`, iPhone Expo Go ve HF Spaces rehberi
 - [`docs/DESIGN.md`](./docs/DESIGN.md) — ER diyagramı, V1/V2 matematiksel formüller, güvenlik ve risk analizi
 - [`docs/ROADMAP.md`](./docs/ROADMAP.md) — Hafta 1–10 işaretlenebilir yol haritası
-- [`docs/TODO_REVIEW.md`](./docs/TODO_REVIEW.md) — İnceleme sonrası eksikler, tavsiyeler ve güvenilirlik skoru takip listesi (%100 tamamlandı)
+- [`docs/TODO_REVIEW.md`](./docs/TODO_REVIEW.md) — 1. Tur inceleme sonrası eksikler, tavsiyeler ve güvenilirlik skoru takip listesi (%100 tamamlandı)
+- [`docs/TODO_REVIEW_2.md`](./docs/TODO_REVIEW_2.md) — 2. Tur akademik inceleme (24 maddelik güvenlik, mimari, UX ve raporlama yol haritası)
 - [`docs/PRESENTATION_AND_REPORT_NOTES.md`](./docs/PRESENTATION_AND_REPORT_NOTES.md) — Canlı matematik slaytı (B3), Anti-Abuse rapor bölümü (C5) ve V1 vs V2 özeti
 - [`docs/FINAL_PROJECT_REPORT.md`](./docs/FINAL_PROJECT_REPORT.md) — Tam metin akademik final proje raporu (TR/EN özet, mimari, formüller, deney sonuçları)
 - [`docs/HUGGINGFACE_DEPLOY_GUIDE.md`](./docs/HUGGINGFACE_DEPLOY_GUIDE.md) — 0 TL Hugging Face Spaces (Docker + CPU OpenCLIP) 7/24 bulut deploy rehberi

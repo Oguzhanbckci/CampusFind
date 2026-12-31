@@ -14,6 +14,7 @@ from app.schemas import (
     UserProfile,
 )
 from app.services.claim_service import (
+    cancel_claim,
     create_claim,
     get_claim_detail,
     list_claims_for_user,
@@ -89,3 +90,12 @@ def verify_handover_endpoint(
     sb: Client = Depends(require_supabase),
 ) -> ClaimOut:
     return verify_handover(sb, current_user, claim_id, payload.code)
+
+
+@router.post("/{claim_id}/cancel", response_model=ClaimOut)
+def cancel_claim_endpoint(
+    claim_id: str,
+    current_user: UserProfile = Depends(get_current_user),
+    sb: Client = Depends(require_supabase),
+) -> ClaimOut:
+    return cancel_claim(sb, current_user, claim_id)

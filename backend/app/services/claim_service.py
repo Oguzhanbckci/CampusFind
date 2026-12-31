@@ -1,7 +1,7 @@
 """Sahiplik dogrulama talepleri, onayli sohbet, QR/kod teslim ve Anti-Abuse entegrasyonu (Faz 3-4)."""
 
 import secrets
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
 from typing import Any
 
 from fastapi import HTTPException
@@ -22,6 +22,10 @@ from app.services.trust_service import (
     compute_user_trust,
     enforce_claim_rate_limit,
 )
+
+MAX_HANDOVER_ATTEMPTS = 5
+STALE_CLAIM_DAYS = 7
+_HANDOVER_FAILED_ATTEMPTS: dict[str, int] = {}
 
 
 def _fetch_party(
@@ -375,7 +379,56 @@ def create_claim(sb: Client, current_user: UserProfile, payload: ClaimCreateRequ
     return hydrate_claim(sb, claim_row, current_user.id)
 
 
+def _restore_claim_items_to_active(
+    sb: Client,
+    match_row: dict[str, Any] | None,
+    lost_row: dict[str, Any] | None,
+    found_row: dict[str, Any] | None,
+) -> None:
+    if match_row:
+        sb.table("matches").update({"status": "PENDING"}).eq("id", str(match_row["id"])).execute()
+    if found_row and found_row.get("status") == "CLAIMED":
+        sb.table("items").update({"status": "ACTIVE"}).eq("id", str(found_row["id"])).execute()
+    if lost_row and lost_row.get("status") == "CLAIMED":
+        if not str(lost_row.get("title") or "").startswith("Sahiplik Talebi: "):
+            sb.table("items").update({"status": "ACTIVE"}).eq("id", str(lost_row["id"])).execute()
+
+
+def release_stale_approved_claims(sb: Client, stale_days: int = STALE_CLAIM_DAYS) -> int:
+    """Automatically release APPROVED claims older than stale_days back to ACTIVE so items never hang forever."""
+    res = (
+        sb.table("claims")
+        .select("id,match_id,status,resolved_at,created_at")
+        .eq("status", "APPROVED")
+        .execute()
+    )
+    cutoff = datetime.now(timezone.utc) - timedelta(days=stale_days)
+    released = 0
+    for row in res.data or []:
+        if row.get("resolved_at") is not None:
+            continue
+        raw_created = str(row.get("created_at") or "").strip().replace("Z", "+00:00")
+        if not raw_created:
+            continue
+        try:
+            created_dt = datetime.fromisoformat(raw_created)
+            if created_dt.tzinfo is None:
+                created_dt = created_dt.replace(tzinfo=timezone.utc)
+        except ValueError:
+            continue
+        if created_dt < cutoff:
+            cid = str(row["id"])
+            m_row = _fetch_match_row(sb, str(row["match_id"]))
+            l_row = _fetch_item_row(sb, str(m_row["lost_item_id"])) if m_row else None
+            f_row = _fetch_item_row(sb, str(m_row["found_item_id"])) if m_row else None
+            sb.table("claims").update({"status": "REJECTED"}).eq("id", cid).execute()
+            _restore_claim_items_to_active(sb, m_row, l_row, f_row)
+            released += 1
+    return released
+
+
 def list_claims_for_user(sb: Client, current_user: UserProfile) -> list[ClaimOut]:
+    release_stale_approved_claims(sb)
     claims_res = (
         sb.table("claims")
         .select(
@@ -531,6 +584,19 @@ def send_message(
         .execute()
     )
     row = inserted.data[0]
+
+    recipient_id = finder_id if current_user.id == claimer_id else claimer_id
+    if recipient_id and recipient_id != current_user.id:
+        item_title = str(found_row.get("title") or "Eşya") if found_row else "Eşya"
+        preview = cleaned[:80] + ("..." if len(cleaned) > 80 else "")
+        _send_event_notification(
+            sb=sb,
+            user_id=recipient_id,
+            match_id=str(claim_row["match_id"]),
+            title=f"Yeni Mesaj: {current_user.full_name}",
+            body=f"“{item_title}” sohbeti: {preview}",
+        )
+
     return MessageOut(
         id=str(row["id"]),
         claim_id=str(row["claim_id"]),
@@ -558,10 +624,30 @@ def verify_handover(
     if claim_row.get("resolved_at") is not None:
         raise HTTPException(status_code=400, detail="Bu teslim zaten tamamlanmış.")
 
+    failed_so_far = _HANDOVER_FAILED_ATTEMPTS.get(claim_id, 0)
+    if failed_so_far >= MAX_HANDOVER_ATTEMPTS:
+        raise HTTPException(
+            status_code=429,
+            detail="Çok fazla hatalı teslim kodu denemesi yapıldı. Güvenlik nedeniyle teslim kodu doğrulaması kilitlendi.",
+        )
+
     expected = (claim_row.get("handover_code") or "").strip()
     extracted = raw_code.strip().split(":")[-1].strip()
     if not expected or extracted != expected:
-        raise HTTPException(status_code=400, detail="Teslim kodu hatalı.")
+        failed_so_far += 1
+        _HANDOVER_FAILED_ATTEMPTS[claim_id] = failed_so_far
+        remaining = MAX_HANDOVER_ATTEMPTS - failed_so_far
+        if remaining <= 0:
+            raise HTTPException(
+                status_code=429,
+                detail="Çok fazla hatalı teslim kodu denemesi yapıldı. Güvenlik nedeniyle teslim kodu doğrulaması kilitlendi.",
+            )
+        raise HTTPException(
+            status_code=400,
+            detail=f"Teslim kodu hatalı. Kalan deneme hakkı: {remaining}",
+        )
+
+    _HANDOVER_FAILED_ATTEMPTS.pop(claim_id, None)
 
     now_iso = datetime.now(timezone.utc).isoformat()
     sb.table("claims").update({"resolved_at": now_iso}).eq("id", claim_id).execute()
@@ -582,4 +668,52 @@ def verify_handover(
         title="Teslim Tamamlandı!",
         body=f"“{found_row['title']}” teslimi doğrulandı ve her iki ilan çözüldü olarak kapatıldı.",
     )
+    return hydrate_claim(sb, claim_row, current_user.id)
+
+
+def cancel_claim(
+    sb: Client,
+    current_user: UserProfile,
+    claim_id: str,
+) -> ClaimOut:
+    """Allow either claimer or finder to cancel an unresolved claim and restore items back to ACTIVE."""
+    claim_row, match_row, lost_row, found_row = _get_claim_with_parties(sb, claim_id)
+    claimer_id = str(claim_row["claimer_id"])
+    finder_id = str(found_row["user_id"]) if found_row else ""
+
+    if current_user.id not in {claimer_id, finder_id}:
+        raise HTTPException(
+            status_code=403,
+            detail="Bu talebi iptal etme yetkiniz yok.",
+        )
+    if claim_row.get("resolved_at") is not None:
+        raise HTTPException(
+            status_code=400,
+            detail="Tamamlanmış teslim iptal edilemez.",
+        )
+    if claim_row.get("status") == "REJECTED":
+        raise HTTPException(
+            status_code=400,
+            detail="Bu talep zaten kapatılmış.",
+        )
+
+    was_approved = claim_row.get("status") == "APPROVED"
+    sb.table("claims").update({"status": "REJECTED", "handover_code": None}).eq("id", claim_id).execute()
+    claim_row["status"] = "REJECTED"
+    claim_row["handover_code"] = None
+    _HANDOVER_FAILED_ATTEMPTS.pop(claim_id, None)
+
+    if was_approved:
+        _restore_claim_items_to_active(sb, match_row, lost_row, found_row)
+
+    counterpart_id = finder_id if current_user.id == claimer_id else claimer_id
+    if counterpart_id and found_row:
+        _send_event_notification(
+            sb=sb,
+            user_id=counterpart_id,
+            match_id=str(match_row["id"]),
+            title="Teslim Süreci İptal Edildi",
+            body=f"“{found_row['title']}” için açılan talep iptal edildi ve ilan tekrar Keşfet akışına döndürüldü.",
+        )
+
     return hydrate_claim(sb, claim_row, current_user.id)

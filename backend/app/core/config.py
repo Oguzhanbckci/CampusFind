@@ -14,6 +14,7 @@ class Settings(BaseSettings):
 
     app_name: str = "Kastamonu Üniversitesi Kayıp Eşya Eşleştirme API"
     app_version: str = "0.3.0"
+    app_env: str = "development"
     campus_name: str = "Kastamonu Üniversitesi — Kuzeykent Yerleşkesi"
     supabase_url: str = ""
     supabase_service_role_key: str = ""
@@ -23,6 +24,8 @@ class Settings(BaseSettings):
     # 512 MB ucretsiz bulut konteynerlerinde (Render Free) PyTorch/CLIP OOM cokmesini
     # onlemek icin varsayilan kapali; 16 GB RAM / GPU sunucuda ENABLE_CLIP_RUNTIME=true yapilir.
     enable_clip_runtime: bool = False
+    # True yapildiginda yeni .kastamonu.edu.tr kayitlari 6 haneli OTP dogrulanana kadar rozet almaz
+    require_campus_otp: bool = False
 
     @property
     def cors_origin_list(self) -> list[str]:

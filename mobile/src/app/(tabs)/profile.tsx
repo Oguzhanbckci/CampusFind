@@ -11,6 +11,7 @@ import {
   ScrollView,
   StyleSheet,
   Text,
+  TextInput,
   View,
   useColorScheme,
 } from 'react-native';
@@ -26,6 +27,8 @@ import {
   fetchItems,
   fetchMyClaims,
   fetchMyTrust,
+  requestCampusOtp,
+  verifyCampusOtp,
 } from '@/services/api';
 import type {
   ClaimRecord,
@@ -46,7 +49,15 @@ export default function ProfileScreen() {
   const palette = getAppPalette(isDark);
   const cardShadow = getCardShadow(isDark);
   const router = useRouter();
-  const { session, profile, isAuthenticated, signOut, updateAvatar, clearAvatar } = useAuth();
+  const {
+    session,
+    profile,
+    isAuthenticated,
+    signOut,
+    updateAvatar,
+    clearAvatar,
+    refreshProfile,
+  } = useAuth();
 
   const [myItems, setMyItems] = useState<ItemRecord[]>([]);
   const [myClaims, setMyClaims] = useState<ClaimRecord[]>([]);
@@ -56,6 +67,14 @@ export default function ProfileScreen() {
   const [avatarSheetOpen, setAvatarSheetOpen] = useState(false);
   const [uploadingAvatar, setUploadingAvatar] = useState(false);
   const [avatarError, setAvatarError] = useState<string | null>(null);
+
+  const [otpModalOpen, setOtpModalOpen] = useState(false);
+  const [otpEmail, setOtpEmail] = useState('');
+  const [otpCode, setOtpCode] = useState('');
+  const [otpHint, setOtpHint] = useState<string | null>(null);
+  const [otpStep, setOtpStep] = useState<'email' | 'code'>('email');
+  const [otpBusy, setOtpBusy] = useState(false);
+  const [otpError, setOtpError] = useState<string | null>(null);
 
   const loadAccountData = useCallback(async () => {
     if (!session?.access_token) {
@@ -71,7 +90,7 @@ export default function ProfileScreen() {
         fetchMyClaims(session.access_token),
         fetchMyTrust(session.access_token).catch(() => null),
       ]);
-      setMyItems(items);
+      setMyItems(items.filter((i) => !i.title.startsWith('Sahiplik Talebi: ')));
       setMyClaims(claims);
       setTrust(trustData);
     } catch {
@@ -152,6 +171,40 @@ export default function ProfileScreen() {
       );
     } finally {
       setUploadingAvatar(false);
+    }
+  }
+
+  async function handleSendCampusOtp() {
+    if (!session?.access_token) return;
+    setOtpBusy(true);
+    setOtpError(null);
+    try {
+      const res = await requestCampusOtp(session.access_token, otpEmail.trim() || undefined);
+      setOtpHint(res.demo_otp_code ? `Demo doğrulama kodu: ${res.demo_otp_code}` : res.message);
+      setOtpStep('code');
+    } catch (err) {
+      setOtpError(err instanceof Error ? err.message : 'Kod gönderilemedi.');
+    } finally {
+      setOtpBusy(false);
+    }
+  }
+
+  async function handleConfirmCampusOtp() {
+    if (!session?.access_token || otpCode.trim().length !== 6) {
+      setOtpError('Lütfen 6 haneli doğrulama kodunu gir.');
+      return;
+    }
+    setOtpBusy(true);
+    setOtpError(null);
+    try {
+      await verifyCampusOtp(session.access_token, otpCode.trim());
+      await refreshProfile();
+      setOtpModalOpen(false);
+      Alert.alert('Kurumsal Hesap Doğrulandı', 'Kastamonu Üniversitesi resmi rozetin tanımlandı.');
+    } catch (err) {
+      setOtpError(err instanceof Error ? err.message : 'Doğrulama başarısız.');
+    } finally {
+      setOtpBusy(false);
     }
   }
 
@@ -243,6 +296,23 @@ export default function ProfileScreen() {
                       {profile.avatar_url ? 'Fotoğrafı Değiştir' : 'Profil Fotoğrafı Ekle'}
                     </Text>
                   </Pressable>
+                  {!profile.is_campus_verified && (
+                    <Pressable
+                      onPress={() => {
+                        setOtpEmail(profile.email.includes('kastamonu.edu.tr') ? profile.email : '');
+                        setOtpCode('');
+                        setOtpHint(null);
+                        setOtpError(null);
+                        setOtpStep('email');
+                        setOtpModalOpen(true);
+                      }}
+                      style={styles.changePhotoLink}>
+                      <Ionicons name="shield-checkmark-outline" size={13} color={palette.emerald} />
+                      <Text style={[styles.changePhotoText, { color: palette.emerald }]}>
+                        Kurumsal E-posta Doğrula (Rozet Al)
+                      </Text>
+                    </Pressable>
+                  )}
                 </View>
               </View>
 
@@ -536,6 +606,124 @@ export default function ProfileScreen() {
               onPress={() => setAvatarSheetOpen(false)}
               style={[styles.sheetCancel, { borderColor: palette.border }]}>
               <Text style={[styles.sheetCancelText, { color: palette.muted }]}>Vazgeç</Text>
+            </Pressable>
+          </Pressable>
+        </Pressable>
+      </Modal>
+
+      {/* Kurumsal E-posta 6 Haneli OTP Dogrulama Modali */}
+      <Modal
+        visible={otpModalOpen}
+        transparent
+        animationType="fade"
+        onRequestClose={() => setOtpModalOpen(false)}>
+        <Pressable style={styles.modalBackdrop} onPress={() => setOtpModalOpen(false)}>
+          <Pressable
+            style={[
+              styles.modalSheet,
+              { backgroundColor: palette.card, borderColor: palette.border },
+            ]}
+            onPress={(e) => e.stopPropagation()}>
+            <Text style={[styles.modalTitle, { color: palette.text }]}>
+              Kastamonu Üni. Rozet Doğrulaması
+            </Text>
+            <Text style={[styles.modalSub, { color: palette.muted }]}>
+              `@kastamonu.edu.tr` veya `@ogr.kastamonu.edu.tr` adresine gönderilen 6 haneli kodla kurumsal rozetini etkinleştir.
+            </Text>
+
+            {otpStep === 'email' ? (
+              <>
+                <TextInput
+                  value={otpEmail}
+                  onChangeText={setOtpEmail}
+                  autoCapitalize="none"
+                  keyboardType="email-address"
+                  placeholder="adsoyad@ogr.kastamonu.edu.tr"
+                  placeholderTextColor={palette.muted}
+                  style={{
+                    borderRadius: 12,
+                    borderWidth: 1,
+                    borderColor: palette.border,
+                    backgroundColor: palette.inputBg,
+                    color: palette.text,
+                    paddingHorizontal: 13,
+                    paddingVertical: 11,
+                    fontSize: 14,
+                  }}
+                />
+                {otpError && (
+                  <Text style={{ color: palette.crimson, fontSize: 12, fontWeight: '600' }}>
+                    {otpError}
+                  </Text>
+                )}
+                <Pressable
+                  onPress={() => void handleSendCampusOtp()}
+                  disabled={otpBusy}
+                  style={[styles.button, { backgroundColor: palette.primary }]}>
+                  {otpBusy ? (
+                    <ActivityIndicator color="#FFFFFF" />
+                  ) : (
+                    <Text style={styles.buttonText}>6 Haneli Kod Gönder</Text>
+                  )}
+                </Pressable>
+              </>
+            ) : (
+              <>
+                {otpHint && (
+                  <View
+                    style={{
+                      backgroundColor: palette.emeraldSoft,
+                      borderRadius: 11,
+                      padding: 10,
+                    }}>
+                    <Text style={{ color: palette.emerald, fontSize: 12, fontWeight: '700' }}>
+                      {otpHint}
+                    </Text>
+                  </View>
+                )}
+                <TextInput
+                  value={otpCode}
+                  onChangeText={setOtpCode}
+                  keyboardType="number-pad"
+                  maxLength={6}
+                  placeholder="123456"
+                  placeholderTextColor={palette.muted}
+                  style={{
+                    borderRadius: 12,
+                    borderWidth: 1,
+                    borderColor: palette.border,
+                    backgroundColor: palette.inputBg,
+                    color: palette.text,
+                    paddingHorizontal: 13,
+                    paddingVertical: 11,
+                    fontSize: 18,
+                    fontWeight: '800',
+                    letterSpacing: 4,
+                    textAlign: 'center',
+                  }}
+                />
+                {otpError && (
+                  <Text style={{ color: palette.crimson, fontSize: 12, fontWeight: '600' }}>
+                    {otpError}
+                  </Text>
+                )}
+                <Pressable
+                  onPress={() => void handleConfirmCampusOtp()}
+                  disabled={otpBusy}
+                  style={[styles.button, { backgroundColor: palette.emerald }]}>
+                  {otpBusy ? (
+                    <ActivityIndicator color="#FFFFFF" />
+                  ) : (
+                    <Text style={styles.buttonText}>Kodu Doğrula ve Rozeti Etkinleştir</Text>
+                  )}
+                </Pressable>
+              </>
+            )}
+
+            <Pressable
+              onPress={() => setOtpModalOpen(false)}
+              style={[styles.sheetCancel, { borderColor: palette.border }]}>
+              <Text style={[styles.sheetCancelText, { color: palette.muted }]}>Kapat</Text>
             </Pressable>
           </Pressable>
         </Pressable>

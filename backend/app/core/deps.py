@@ -3,6 +3,7 @@
 from fastapi import Depends, Header, HTTPException
 from supabase import Client
 
+from app.core.config import get_settings
 from app.core.db import get_supabase_client
 from app.schemas import UserProfile
 
@@ -64,11 +65,14 @@ def sync_public_user(
             existing_by_email["avatar_url"] = avatar_url
         return UserProfile.model_validate(existing_by_email)
 
+    auto_verify = (
+        False if get_settings().require_campus_otp else is_campus_email(normalized_email)
+    )
     payload = {
         "id": user_id,
         "full_name": display_name,
         "email": normalized_email,
-        "is_campus_verified": is_campus_email(normalized_email),
+        "is_campus_verified": auto_verify,
     }
     inserted = sb.table("users").upsert(payload, on_conflict="email").execute()
     if inserted.data:

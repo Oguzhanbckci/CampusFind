@@ -1,8 +1,8 @@
 import { Ionicons } from '@expo/vector-icons';
 import { Image } from 'expo-image';
 import * as ImagePicker from 'expo-image-picker';
-import { useLocalSearchParams, useRouter } from 'expo-router';
-import { useEffect, useState } from 'react';
+import { useFocusEffect, useLocalSearchParams, useRouter } from 'expo-router';
+import { type ComponentRef, useCallback, useEffect, useRef, useState } from 'react';
 import {
   ActivityIndicator,
   Alert,
@@ -21,10 +21,21 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 import { KastamonuCampusMap } from '@/components/map/KastamonuCampusMap';
 import { BUILDING_SHORT_NAMES, CUSTODY_LABELS, KASTAMONU_BUILDINGS } from '@/constants/campus';
 import { CATEGORY_TAXONOMY, COLORS } from '@/constants/taxonomy';
-import { COLOR_HEX_MAP, getCategoryVisual } from '@/constants/ui-theme';
+import {
+  COLOR_HEX_MAP,
+  getAppPalette,
+  getCardShadow,
+  getCategoryVisual,
+} from '@/constants/ui-theme';
 import { useAuth } from '@/context/AuthContext';
 import { createItem, fetchLocations, uploadItemPhoto } from '@/services/api';
-import type { CampusLocation, CustodyType, ItemType, PhotoAssetInput } from '@/types/api.types';
+import type {
+  CampusLocation,
+  CustodyType,
+  ItemRecord,
+  ItemType,
+  PhotoAssetInput,
+} from '@/types/api.types';
 
 function formatIsoDate(daysAgo = 0): string {
   const date = new Date();
@@ -37,23 +48,20 @@ function formatIsoDate(daysAgo = 0): string {
 
 export default function CreateItemScreen() {
   const isDark = useColorScheme() === 'dark';
+  const palette = getAppPalette(isDark);
+  const cardShadow = getCardShadow(isDark);
   const router = useRouter();
   const params = useLocalSearchParams<{ type?: string }>();
   const { session, isAuthenticated } = useAuth();
+  const scrollRef = useRef<ComponentRef<typeof ScrollView>>(null);
 
   const [itemType, setItemType] = useState<ItemType>('LOST');
-
-  useEffect(() => {
-    if (params.type === 'LOST' || params.type === 'FOUND') {
-      setItemType(params.type);
-    }
-  }, [params.type]);
   const [photo, setPhoto] = useState<PhotoAssetInput | null>(null);
   const [title, setTitle] = useState('');
   const [description, setDescription] = useState('');
   const [mainCategory, setMainCategory] = useState('elektronik');
   const [subCategory, setSubCategory] = useState<string | null>('kulaklik');
-  const [color, setColor] = useState<string | null>('siyah');
+  const [color, setColor] = useState<string | null>(null);
   const [brand, setBrand] = useState('');
   const [locations, setLocations] = useState<CampusLocation[]>(KASTAMONU_BUILDINGS);
   const [locationId, setLocationId] = useState<number | null>(KASTAMONU_BUILDINGS[1].id);
@@ -64,36 +72,28 @@ export default function CreateItemScreen() {
   const [custodyNote, setCustodyNote] = useState('');
   const [submitting, setSubmitting] = useState(false);
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
+  const [createdItem, setCreatedItem] = useState<ItemRecord | null>(null);
 
-  const palette = isDark
-    ? {
-        bg: '#0B1120',
-        card: '#131C31',
-        border: '#24304D',
-        text: '#F8FAFC',
-        muted: '#94A3B8',
-        primary: '#3B82F6',
-        chipBg: '#1E293B',
-        inputBg: '#0F172A',
-        lostColor: '#EF4444',
-        foundColor: '#10B981',
-        dangerBg: '#450A0A',
-        dangerText: '#FCA5A5',
-      }
-    : {
-        bg: '#F1F5F9',
-        card: '#FFFFFF',
-        border: '#E2E8F0',
-        text: '#0F172A',
-        muted: '#475569',
-        primary: '#2563EB',
-        chipBg: '#E2E8F0',
-        inputBg: '#F8FAFC',
-        lostColor: '#DC2626',
-        foundColor: '#059669',
-        dangerBg: '#FEE2E2',
-        dangerText: '#991B1B',
-      };
+  const resetForm = useCallback(
+    (nextType?: ItemType) => {
+      if (nextType) setItemType(nextType);
+      setTitle('');
+      setDescription('');
+      setBrand('');
+      setPhoto(null);
+      setMainCategory('elektronik');
+      setSubCategory('kulaklik');
+      setColor(null);
+      setLocationId(locations[1]?.id ?? locations[0]?.id ?? KASTAMONU_BUILDINGS[1].id);
+      setShowMapPicker(false);
+      setVerificationQuestion('');
+      setCustodyType('WITH_FINDER');
+      setCustodyNote('');
+      setEventDate(formatIsoDate(0));
+      setErrorMessage(null);
+    },
+    [locations]
+  );
 
   useEffect(() => {
     fetchLocations()
@@ -107,6 +107,22 @@ export default function CreateItemScreen() {
         // KASTAMONU_BUILDINGS varsayilan olarak kullanilir
       });
   }, []);
+
+  useEffect(() => {
+    if (params.type === 'LOST' || params.type === 'FOUND') {
+      setCreatedItem(null);
+      setItemType(params.type);
+    }
+  }, [params.type]);
+
+  // Sekmeden baska bir ekrana gecildiginde basari ekrani temizlenir; geri donuldugunde form bos karsilar
+  useFocusEffect(
+    useCallback(() => {
+      return () => {
+        setCreatedItem(null);
+      };
+    }, [])
+  );
 
   const currentSubcategories = CATEGORY_TAXONOMY[mainCategory]?.subcategories ?? {};
 
@@ -165,18 +181,6 @@ export default function CreateItemScreen() {
     }
   }
 
-  function resetForm() {
-    setTitle('');
-    setDescription('');
-    setBrand('');
-    setPhoto(null);
-    setVerificationQuestion('');
-    setCustodyType('WITH_FINDER');
-    setCustodyNote('');
-    setEventDate(formatIsoDate(0));
-    setErrorMessage(null);
-  }
-
   async function handleSubmit() {
     if (!session?.access_token) {
       router.push('/auth');
@@ -187,7 +191,7 @@ export default function CreateItemScreen() {
       return;
     }
     if (!/^\d{4}-\d{2}-\d{2}$/.test(eventDate.trim())) {
-      setErrorMessage('Tarih formatı YYYY-AA-GG şeklinde olmalı (ör. 2026-12-28).');
+      setErrorMessage('Tarih formatı YYYY-AA-GG şeklinde olmalı (ör. 2026-12-31).');
       return;
     }
 
@@ -220,8 +224,9 @@ export default function CreateItemScreen() {
             : null,
       });
 
-      resetForm();
-      router.push(`/items/${created.id}`);
+      resetForm('LOST');
+      setCreatedItem(created);
+      scrollRef.current?.scrollTo({ y: 0, animated: false });
     } catch (err) {
       setErrorMessage(
         err instanceof Error ? err.message : 'İlan oluşturulurken bir hata oluştu.'
@@ -229,6 +234,20 @@ export default function CreateItemScreen() {
     } finally {
       setSubmitting(false);
     }
+  }
+
+  function handleOpenCreatedDetail(targetId: string) {
+    setCreatedItem(null);
+    // Once ana sekmeyi Kesfet'e al ki Geri yapildiginda tekrar Ilan Ver formuna dusmesin
+    router.replace('/(tabs)');
+    setTimeout(() => {
+      router.push(`/items/${targetId}`);
+    }, 80);
+  }
+
+  function handleReturnToFeed() {
+    setCreatedItem(null);
+    router.replace('/(tabs)');
   }
 
   if (!isAuthenticated) {
@@ -239,13 +258,16 @@ export default function CreateItemScreen() {
             style={[
               styles.authGateCard,
               { backgroundColor: palette.card, borderColor: palette.border },
+              cardShadow,
             ]}>
-            <Ionicons name="lock-closed-outline" size={38} color={palette.primary} />
+            <View style={[styles.iconCircle, { backgroundColor: palette.primarySoft }]}>
+              <Ionicons name="lock-closed-outline" size={32} color={palette.primary} />
+            </View>
             <Text style={[styles.authGateTitle, { color: palette.text }]}>
               İlan vermek için giriş yap
             </Text>
             <Text style={[styles.authGateText, { color: palette.muted }]}>
-              Kuzeykent Yerleşkesi’nde kayıp veya bulundu ilanı oluşturmak için hesabına giriş yapmalısın.
+              Kuzeykent Yerleşkesi’nde kayıp veya bulunan eşya ilanı oluşturmak için hesabına giriş yapmalısın.
             </Text>
             <Pressable
               onPress={() => router.push('/auth')}
@@ -258,10 +280,117 @@ export default function CreateItemScreen() {
     );
   }
 
+  // ---- KAYIT BASARILI ONAY EKRANI ----
+  if (createdItem) {
+    const isLostCreated = createdItem.type === 'LOST';
+    return (
+      <SafeAreaView style={[styles.safeArea, { backgroundColor: palette.bg }]} edges={['top']}>
+        <View style={styles.successWrap}>
+          <View
+            style={[
+              styles.successCard,
+              { backgroundColor: palette.card, borderColor: palette.border },
+              cardShadow,
+            ]}>
+            <View style={[styles.successBadgeCircle, { backgroundColor: palette.emeraldSoft }]}>
+              <Ionicons name="checkmark-circle" size={46} color={palette.emerald} />
+            </View>
+
+            <Text style={[styles.successTitle, { color: palette.text }]}>
+              İlanın Başarıyla Yayınlandı!
+            </Text>
+            <Text style={[styles.successSubtitle, { color: palette.muted }]}>
+              Kaydın oluşturuldu ve Kuzeykent Yerleşkesi aktif ilanlarıyla otomatik eşleştirme taraması başlatıldı.
+            </Text>
+
+            <View
+              style={[
+                styles.createdPreviewBox,
+                { backgroundColor: palette.inputBg, borderColor: palette.border },
+              ]}>
+              {createdItem.photo_url ? (
+                <Image
+                  source={{ uri: createdItem.photo_url }}
+                  style={styles.createdThumb}
+                  contentFit="cover"
+                />
+              ) : (
+                <View
+                  style={[
+                    styles.createdThumbPlaceholder,
+                    {
+                      backgroundColor: isLostCreated ? palette.crimsonSoft : palette.emeraldSoft,
+                    },
+                  ]}>
+                  <Ionicons
+                    name={isLostCreated ? 'search' : 'gift'}
+                    size={22}
+                    color={isLostCreated ? palette.crimson : palette.emerald}
+                  />
+                </View>
+              )}
+              <View style={styles.createdInfoCol}>
+                <Text
+                  style={[
+                    styles.createdTypeTag,
+                    { color: isLostCreated ? palette.crimson : palette.emerald },
+                  ]}>
+                  {isLostCreated ? 'KAYIP İLANI' : 'SAHİBİ ARANIYOR'}
+                </Text>
+                <Text style={[styles.createdTitleText, { color: palette.text }]} numberOfLines={2}>
+                  {createdItem.title}
+                </Text>
+                <Text style={[styles.createdMetaText, { color: palette.muted }]} numberOfLines={1}>
+                  {createdItem.location?.name ?? 'Kuzeykent Yerleşkesi'} · {createdItem.event_date}
+                </Text>
+              </View>
+            </View>
+
+            <View style={styles.successActionsCol}>
+              <Pressable
+                onPress={() => handleOpenCreatedDetail(createdItem.id)}
+                style={[styles.primaryButton, { backgroundColor: palette.primary }]}>
+                <Ionicons name="sparkles-outline" size={17} color="#FFFFFF" />
+                <Text style={styles.primaryButtonText}>İlanımı ve Eşleşmeleri Gör</Text>
+              </Pressable>
+
+              <Pressable
+                onPress={handleReturnToFeed}
+                style={[
+                  styles.secondaryButton,
+                  { backgroundColor: palette.chipBg, borderColor: palette.border },
+                ]}>
+                <Ionicons name="compass-outline" size={17} color={palette.text} />
+                <Text style={[styles.secondaryButtonText, { color: palette.text }]}>
+                  Keşfet Akışına Dön
+                </Text>
+              </Pressable>
+
+              <Pressable
+                onPress={() => {
+                  resetForm('LOST');
+                  setCreatedItem(null);
+                }}
+                style={styles.newFormLink}>
+                <Text style={[styles.newFormLinkText, { color: palette.primary }]}>
+                  + Yeni Bir İlan Daha Ver
+                </Text>
+              </Pressable>
+            </View>
+          </View>
+        </View>
+      </SafeAreaView>
+    );
+  }
+
+  // ---- ILAN OLUSTURMA FORMU ----
   return (
     <SafeAreaView style={[styles.safeArea, { backgroundColor: palette.bg }]} edges={['top']}>
       <KeyboardAvoidingView style={{ flex: 1 }} behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
-        <ScrollView contentContainerStyle={styles.scrollContent} keyboardShouldPersistTaps="handled">
+        <ScrollView
+          ref={scrollRef}
+          contentContainerStyle={styles.scrollContent}
+          keyboardShouldPersistTaps="handled">
           <View style={styles.header}>
             <Text style={[styles.title, { color: palette.text }]}>Yeni İlan Oluştur</Text>
             <Text style={[styles.subtitle, { color: palette.muted }]}>
@@ -269,18 +398,23 @@ export default function CreateItemScreen() {
             </Text>
           </View>
 
-          <View style={styles.typeRow}>
+          <View style={[styles.segmentTrack, { backgroundColor: palette.trackBg }]}>
             <Pressable
               onPress={() => setItemType('LOST')}
               style={[
                 styles.typeButton,
-                {
-                  backgroundColor: itemType === 'LOST' ? palette.lostColor : palette.card,
-                  borderColor: itemType === 'LOST' ? palette.lostColor : palette.border,
-                },
+                itemType === 'LOST' && [{ backgroundColor: palette.crimson }, cardShadow],
               ]}>
-              <Ionicons name="search" size={18} color={itemType === 'LOST' ? '#FFFFFF' : palette.text} />
-              <Text style={[styles.typeButtonText, { color: itemType === 'LOST' ? '#FFFFFF' : palette.text }]}>
+              <Ionicons
+                name="search"
+                size={16}
+                color={itemType === 'LOST' ? '#FFFFFF' : palette.muted}
+              />
+              <Text
+                style={[
+                  styles.typeButtonText,
+                  { color: itemType === 'LOST' ? '#FFFFFF' : palette.muted },
+                ]}>
                 Eşyamı Kaybettim
               </Text>
             </Pressable>
@@ -289,26 +423,36 @@ export default function CreateItemScreen() {
               onPress={() => setItemType('FOUND')}
               style={[
                 styles.typeButton,
-                {
-                  backgroundColor: itemType === 'FOUND' ? palette.foundColor : palette.card,
-                  borderColor: itemType === 'FOUND' ? palette.foundColor : palette.border,
-                },
+                itemType === 'FOUND' && [{ backgroundColor: palette.emerald }, cardShadow],
               ]}>
-              <Ionicons name="gift" size={18} color={itemType === 'FOUND' ? '#FFFFFF' : palette.text} />
-              <Text style={[styles.typeButtonText, { color: itemType === 'FOUND' ? '#FFFFFF' : palette.text }]}>
+              <Ionicons
+                name="gift"
+                size={16}
+                color={itemType === 'FOUND' ? '#FFFFFF' : palette.muted}
+              />
+              <Text
+                style={[
+                  styles.typeButtonText,
+                  { color: itemType === 'FOUND' ? '#FFFFFF' : palette.muted },
+                ]}>
                 Eşya Buldum
               </Text>
             </Pressable>
           </View>
 
-          <View style={[styles.card, { backgroundColor: palette.card, borderColor: palette.border }]}>
+          <View
+            style={[
+              styles.card,
+              { backgroundColor: palette.card, borderColor: palette.border },
+              cardShadow,
+            ]}>
             <Text style={[styles.label, { color: palette.text }]}>Fotoğraf (İsteğe Bağlı)</Text>
             {photo ? (
               <View style={styles.photoPreviewWrap}>
                 <Image source={{ uri: photo.uri }} style={styles.photoPreview} contentFit="cover" />
                 <Pressable
                   onPress={() => setPhoto(null)}
-                  style={[styles.removePhotoBtn, { backgroundColor: palette.lostColor }]}>
+                  style={[styles.removePhotoBtn, { backgroundColor: palette.crimson }]}>
                   <Ionicons name="trash-outline" size={16} color="#FFFFFF" />
                   <Text style={styles.removePhotoText}>Fotoğrafı Kaldır</Text>
                 </Pressable>
@@ -317,21 +461,32 @@ export default function CreateItemScreen() {
               <View style={styles.photoActionRow}>
                 <Pressable
                   onPress={() => void takeWithCamera()}
-                  style={[styles.photoBtn, { backgroundColor: palette.inputBg, borderColor: palette.border }]}>
-                  <Ionicons name="camera-outline" size={20} color={palette.primary} />
+                  style={[
+                    styles.photoBtn,
+                    { backgroundColor: palette.inputBg, borderColor: palette.border },
+                  ]}>
+                  <Ionicons name="camera-outline" size={22} color={palette.primary} />
                   <Text style={[styles.photoBtnText, { color: palette.text }]}>Kamerayla Çek</Text>
                 </Pressable>
                 <Pressable
                   onPress={() => void pickFromGallery()}
-                  style={[styles.photoBtn, { backgroundColor: palette.inputBg, borderColor: palette.border }]}>
-                  <Ionicons name="images-outline" size={20} color={palette.primary} />
+                  style={[
+                    styles.photoBtn,
+                    { backgroundColor: palette.inputBg, borderColor: palette.border },
+                  ]}>
+                  <Ionicons name="images-outline" size={22} color={palette.primary} />
                   <Text style={[styles.photoBtnText, { color: palette.text }]}>Galeriden Seç</Text>
                 </Pressable>
               </View>
             )}
           </View>
 
-          <View style={[styles.card, { backgroundColor: palette.card, borderColor: palette.border }]}>
+          <View
+            style={[
+              styles.card,
+              { backgroundColor: palette.card, borderColor: palette.border },
+              cardShadow,
+            ]}>
             <Text style={[styles.label, { color: palette.text }]}>Başlık *</Text>
             <TextInput
               value={title}
@@ -342,7 +497,10 @@ export default function CreateItemScreen() {
                   : 'Örn: Kütüphanede siyah kablosuz kulaklık buldum'
               }
               placeholderTextColor={palette.muted}
-              style={[styles.input, { backgroundColor: palette.inputBg, borderColor: palette.border, color: palette.text }]}
+              style={[
+                styles.input,
+                { backgroundColor: palette.inputBg, borderColor: palette.border, color: palette.text },
+              ]}
             />
             <Text style={[styles.label, { color: palette.text }]}>Açıklama</Text>
             <TextInput
@@ -350,21 +508,33 @@ export default function CreateItemScreen() {
               onChangeText={setDescription}
               multiline
               numberOfLines={3}
-              placeholder="Ayırt edici detaylar, kılıf, çizik, bulunduğu kat..."
+              placeholder="Ayırt edici detaylar, kılıf, çizik, bulunduğu kat veya salon..."
               placeholderTextColor={palette.muted}
-              style={[styles.input, styles.textArea, { backgroundColor: palette.inputBg, borderColor: palette.border, color: palette.text }]}
+              style={[
+                styles.input,
+                styles.textArea,
+                { backgroundColor: palette.inputBg, borderColor: palette.border, color: palette.text },
+              ]}
             />
             <Text style={[styles.label, { color: palette.text }]}>Marka (Opsiyonel)</Text>
             <TextInput
               value={brand}
               onChangeText={setBrand}
-              placeholder="Örn: JBL, Apple, Stanley..."
+              placeholder="Örn: JBL, Apple, Casio, Stanley..."
               placeholderTextColor={palette.muted}
-              style={[styles.input, { backgroundColor: palette.inputBg, borderColor: palette.border, color: palette.text }]}
+              style={[
+                styles.input,
+                { backgroundColor: palette.inputBg, borderColor: palette.border, color: palette.text },
+              ]}
             />
           </View>
 
-          <View style={[styles.card, { backgroundColor: palette.card, borderColor: palette.border }]}>
+          <View
+            style={[
+              styles.card,
+              { backgroundColor: palette.card, borderColor: palette.border },
+              cardShadow,
+            ]}>
             <Text style={[styles.label, { color: palette.text }]}>Ana Kategori *</Text>
             <View style={styles.chipWrap}>
               {Object.entries(CATEGORY_TAXONOMY).map(([code, def]) => {
@@ -400,7 +570,10 @@ export default function CreateItemScreen() {
                   <Pressable
                     key={code}
                     onPress={() => setSubCategory(code)}
-                    style={[styles.chip, { backgroundColor: active ? palette.primary : palette.chipBg }]}>
+                    style={[
+                      styles.chip,
+                      { backgroundColor: active ? palette.primary : palette.chipBg },
+                    ]}>
                     <Text style={[styles.chipText, { color: active ? '#FFFFFF' : palette.text }]}>
                       {label}
                     </Text>
@@ -409,7 +582,7 @@ export default function CreateItemScreen() {
               })}
             </View>
 
-            <Text style={[styles.label, { color: palette.text }]}>Renk</Text>
+            <Text style={[styles.label, { color: palette.text }]}>Renk (Opsiyonel)</Text>
             <View style={styles.chipWrap}>
               {Object.entries(COLORS).map(([code, label]) => {
                 const active = color === code;
@@ -446,7 +619,12 @@ export default function CreateItemScreen() {
             </View>
           </View>
 
-          <View style={[styles.card, { backgroundColor: palette.card, borderColor: palette.border }]}>
+          <View
+            style={[
+              styles.card,
+              { backgroundColor: palette.card, borderColor: palette.border },
+              cardShadow,
+            ]}>
             <View style={styles.labelRow}>
               <Text style={[styles.label, { color: palette.text }]}>Kuzeykent Binası</Text>
               <Pressable
@@ -477,7 +655,10 @@ export default function CreateItemScreen() {
                   <Pressable
                     key={loc.id}
                     onPress={() => setLocationId(loc.id)}
-                    style={[styles.chip, { backgroundColor: active ? palette.primary : palette.chipBg }]}>
+                    style={[
+                      styles.chip,
+                      { backgroundColor: active ? palette.primary : palette.chipBg },
+                    ]}>
                     <Text style={[styles.chipText, { color: active ? '#FFFFFF' : palette.text }]}>
                       {shortLoc}
                     </Text>
@@ -486,12 +667,13 @@ export default function CreateItemScreen() {
               })}
             </View>
 
-            <Text style={[styles.label, { color: palette.text }]}>Tarih (YYYY-AA-GG)</Text>
+            <Text style={[styles.label, { color: palette.text }]}>Tarih</Text>
             <View style={styles.chipWrap}>
               {[
                 { label: 'Bugün', days: 0 },
                 { label: 'Dün', days: 1 },
                 { label: '2 Gün Önce', days: 2 },
+                { label: '3 Gün Önce', days: 3 },
               ].map((preset) => {
                 const val = formatIsoDate(preset.days);
                 const active = eventDate === val;
@@ -499,7 +681,10 @@ export default function CreateItemScreen() {
                   <Pressable
                     key={preset.label}
                     onPress={() => setEventDate(val)}
-                    style={[styles.chip, { backgroundColor: active ? palette.primary : palette.chipBg }]}>
+                    style={[
+                      styles.chip,
+                      { backgroundColor: active ? palette.primary : palette.chipBg },
+                    ]}>
                     <Text style={[styles.chipText, { color: active ? '#FFFFFF' : palette.text }]}>
                       {preset.label}
                     </Text>
@@ -510,15 +695,23 @@ export default function CreateItemScreen() {
             <TextInput
               value={eventDate}
               onChangeText={setEventDate}
-              placeholder="2026-12-28"
+              placeholder="2026-12-31"
               placeholderTextColor={palette.muted}
-              style={[styles.input, { backgroundColor: palette.inputBg, borderColor: palette.border, color: palette.text }]}
+              style={[
+                styles.input,
+                { backgroundColor: palette.inputBg, borderColor: palette.border, color: palette.text },
+              ]}
             />
           </View>
 
           {itemType === 'FOUND' && (
             <>
-              <View style={[styles.card, { backgroundColor: palette.card, borderColor: palette.border }]}>
+              <View
+                style={[
+                  styles.card,
+                  { backgroundColor: palette.card, borderColor: palette.border },
+                  cardShadow,
+                ]}>
                 <Text style={[styles.label, { color: palette.text }]}>
                   Eşya Şu An Nerede? (Emanet Noktası)
                 </Text>
@@ -529,7 +722,10 @@ export default function CreateItemScreen() {
                       <Pressable
                         key={ct}
                         onPress={() => setCustodyType(ct)}
-                        style={[styles.chip, { backgroundColor: active ? palette.foundColor : palette.chipBg }]}>
+                        style={[
+                          styles.chip,
+                          { backgroundColor: active ? palette.emerald : palette.chipBg },
+                        ]}>
                         <Text style={[styles.chipText, { color: active ? '#FFFFFF' : palette.text }]}>
                           {CUSTODY_LABELS[ct]}
                         </Text>
@@ -541,14 +737,22 @@ export default function CreateItemScreen() {
                   <TextInput
                     value={custodyNote}
                     onChangeText={setCustodyNote}
-                    placeholder="Örn: Zemin kat danışma, Ali Bey'e teslim edildi"
+                    placeholder="Örn: Zemin kat danışma görevlisine teslim edildi"
                     placeholderTextColor={palette.muted}
-                    style={[styles.input, { backgroundColor: palette.inputBg, borderColor: palette.border, color: palette.text }]}
+                    style={[
+                      styles.input,
+                      { backgroundColor: palette.inputBg, borderColor: palette.border, color: palette.text },
+                    ]}
                   />
                 )}
               </View>
 
-              <View style={[styles.card, { backgroundColor: palette.card, borderColor: palette.border }]}>
+              <View
+                style={[
+                  styles.card,
+                  { backgroundColor: palette.card, borderColor: palette.border },
+                  cardShadow,
+                ]}>
                 <Text style={[styles.label, { color: palette.text }]}>
                   Gizli Doğrulama Sorusu (Önerilir)
                 </Text>
@@ -557,18 +761,21 @@ export default function CreateItemScreen() {
                   onChangeText={setVerificationQuestion}
                   placeholder="Örn: Kılıfın arkasında ne sticker'ı var?"
                   placeholderTextColor={palette.muted}
-                  style={[styles.input, { backgroundColor: palette.inputBg, borderColor: palette.border, color: palette.text }]}
+                  style={[
+                    styles.input,
+                    { backgroundColor: palette.inputBg, borderColor: palette.border, color: palette.text },
+                  ]}
                 />
                 <Text style={[styles.hint, { color: palette.muted }]}>
-                  Gerçek sahibini doğrulamak için kullanılır; başkalarının eşyayı sahiplenmesini önler.
+                  Gerçek sahibini doğrulamak için kullanılır; sahte talepleri önler.
                 </Text>
               </View>
             </>
           )}
 
           {errorMessage && (
-            <View style={[styles.errorBox, { backgroundColor: palette.dangerBg }]}>
-              <Text style={[styles.errorText, { color: palette.dangerText }]}>{errorMessage}</Text>
+            <View style={[styles.errorBox, { backgroundColor: palette.crimsonSoft }]}>
+              <Text style={[styles.errorText, { color: palette.crimson }]}>{errorMessage}</Text>
             </View>
           )}
 
@@ -578,16 +785,23 @@ export default function CreateItemScreen() {
             style={({ pressed }) => [
               styles.primaryButton,
               {
-                backgroundColor: itemType === 'LOST' ? palette.lostColor : palette.foundColor,
-                opacity: submitting || pressed ? 0.8 : 1,
+                backgroundColor: itemType === 'LOST' ? palette.crimson : palette.emerald,
+                opacity: submitting || pressed ? 0.85 : 1,
               },
             ]}>
             {submitting ? (
               <ActivityIndicator color="#FFFFFF" />
             ) : (
-              <Text style={styles.primaryButtonText}>
-                {itemType === 'LOST' ? 'Kayıp İlanını Yayınla' : 'Bulundu İlanını Yayınla'}
-              </Text>
+              <>
+                <Ionicons
+                  name={itemType === 'LOST' ? 'megaphone-outline' : 'checkmark-circle-outline'}
+                  size={18}
+                  color="#FFFFFF"
+                />
+                <Text style={styles.primaryButtonText}>
+                  {itemType === 'LOST' ? 'Kayıp İlanını Yayınla' : 'Bulunan Eşya İlanını Yayınla'}
+                </Text>
+              </>
             )}
           </Pressable>
         </ScrollView>
@@ -598,37 +812,144 @@ export default function CreateItemScreen() {
 
 const styles = StyleSheet.create({
   safeArea: { flex: 1 },
-  scrollContent: { padding: 16, gap: 14, paddingBottom: 40 },
-  header: { gap: 4 },
-  title: { fontSize: 24, fontWeight: '800' },
-  subtitle: { fontSize: 13 },
-  typeRow: { flexDirection: 'row', gap: 10 },
-  typeButton: { flex: 1, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 8, borderRadius: 12, borderWidth: 1, paddingVertical: 13 },
-  typeButtonText: { fontSize: 13, fontWeight: '700' },
-  card: { borderRadius: 16, borderWidth: 1, padding: 14, gap: 10 },
+  scrollContent: { padding: 16, gap: 14, paddingBottom: 42 },
+  header: { gap: 3 },
+  title: { fontSize: 26, fontWeight: '900', letterSpacing: -0.5 },
+  subtitle: { fontSize: 12.5, fontWeight: '500' },
+  segmentTrack: { flexDirection: 'row', borderRadius: 14, padding: 4, gap: 4 },
+  typeButton: {
+    flex: 1,
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 7,
+    borderRadius: 11,
+    paddingVertical: 11,
+  },
+  typeButtonText: { fontSize: 13, fontWeight: '800' },
+  card: { borderRadius: 20, borderWidth: 1, padding: 15, gap: 10 },
   labelRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 8 },
-  label: { fontSize: 13, fontWeight: '700' },
-  mapToggleBtn: { flexDirection: 'row', alignItems: 'center', gap: 4, borderWidth: 1, borderRadius: 999, paddingHorizontal: 10, paddingVertical: 5 },
+  label: { fontSize: 13, fontWeight: '800' },
+  mapToggleBtn: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 4,
+    borderWidth: 1,
+    borderRadius: 999,
+    paddingHorizontal: 10,
+    paddingVertical: 5,
+  },
   mapToggleText: { fontSize: 11, fontWeight: '700' },
-  hint: { fontSize: 11, lineHeight: 16 },
-  input: { borderRadius: 10, borderWidth: 1, paddingHorizontal: 12, paddingVertical: 10, fontSize: 14 },
-  textArea: { minHeight: 78, textAlignVertical: 'top' },
+  hint: { fontSize: 11.5, lineHeight: 16 },
+  input: {
+    borderRadius: 12,
+    borderWidth: 1,
+    paddingHorizontal: 13,
+    paddingVertical: 11,
+    fontSize: 14,
+  },
+  textArea: { minHeight: 80, textAlignVertical: 'top' },
   chipWrap: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 },
-  chip: { paddingHorizontal: 11, paddingVertical: 7, borderRadius: 999 },
-  chipText: { fontSize: 12, fontWeight: '600' },
+  chip: { paddingHorizontal: 12, paddingVertical: 7.5, borderRadius: 999 },
+  chipText: { fontSize: 12, fontWeight: '700' },
   photoActionRow: { flexDirection: 'row', gap: 10 },
-  photoBtn: { flex: 1, borderRadius: 12, borderWidth: 1, paddingVertical: 16, alignItems: 'center', justifyContent: 'center', gap: 6 },
-  photoBtnText: { fontSize: 13, fontWeight: '600' },
-  photoPreviewWrap: { gap: 8 },
-  photoPreview: { width: '100%', height: 190, borderRadius: 12 },
-  removePhotoBtn: { alignSelf: 'flex-start', flexDirection: 'row', alignItems: 'center', gap: 6, paddingHorizontal: 12, paddingVertical: 7, borderRadius: 8 },
-  removePhotoText: { color: '#FFFFFF', fontSize: 12, fontWeight: '700' },
-  errorBox: { borderRadius: 12, padding: 12 },
-  errorText: { fontSize: 13, lineHeight: 19 },
-  primaryButton: { borderRadius: 12, paddingVertical: 14, paddingHorizontal: 18, alignItems: 'center', justifyContent: 'center' },
-  primaryButtonText: { color: '#FFFFFF', fontSize: 15, fontWeight: '700' },
+  photoBtn: {
+    flex: 1,
+    borderRadius: 14,
+    borderWidth: 1,
+    paddingVertical: 18,
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 6,
+  },
+  photoBtnText: { fontSize: 13, fontWeight: '700' },
+  photoPreviewWrap: { gap: 9 },
+  photoPreview: { width: '100%', height: 195, borderRadius: 14 },
+  removePhotoBtn: {
+    alignSelf: 'flex-start',
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 6,
+    paddingHorizontal: 12,
+    paddingVertical: 7,
+    borderRadius: 10,
+  },
+  removePhotoText: { color: '#FFFFFF', fontSize: 12, fontWeight: '800' },
+  errorBox: { borderRadius: 14, padding: 12 },
+  errorText: { fontSize: 13, lineHeight: 19, fontWeight: '600' },
+  primaryButton: {
+    borderRadius: 14,
+    paddingVertical: 14,
+    paddingHorizontal: 18,
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 8,
+  },
+  primaryButtonText: { color: '#FFFFFF', fontSize: 14.5, fontWeight: '800' },
+  secondaryButton: {
+    borderRadius: 14,
+    borderWidth: 1,
+    paddingVertical: 13,
+    paddingHorizontal: 18,
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 8,
+  },
+  secondaryButtonText: { fontSize: 14, fontWeight: '800' },
   authGate: { flex: 1, padding: 20, justifyContent: 'center' },
-  authGateCard: { borderRadius: 18, borderWidth: 1, padding: 24, alignItems: 'center', gap: 12 },
+  authGateCard: { borderRadius: 22, borderWidth: 1, padding: 26, alignItems: 'center', gap: 12 },
+  iconCircle: {
+    width: 60,
+    height: 60,
+    borderRadius: 30,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
   authGateTitle: { fontSize: 20, fontWeight: '800', textAlign: 'center' },
-  authGateText: { fontSize: 14, lineHeight: 20, textAlign: 'center', marginBottom: 4 },
+  authGateText: { fontSize: 13.5, lineHeight: 20, textAlign: 'center', marginBottom: 4 },
+  successWrap: { flex: 1, padding: 18, justifyContent: 'center' },
+  successCard: {
+    borderRadius: 24,
+    borderWidth: 1,
+    padding: 22,
+    alignItems: 'center',
+    gap: 13,
+  },
+  successBadgeCircle: {
+    width: 76,
+    height: 76,
+    borderRadius: 38,
+    alignItems: 'center',
+    justifyContent: 'center',
+    marginBottom: 2,
+  },
+  successTitle: { fontSize: 21, fontWeight: '900', textAlign: 'center' },
+  successSubtitle: { fontSize: 13, lineHeight: 19, textAlign: 'center' },
+  createdPreviewBox: {
+    width: '100%',
+    flexDirection: 'row',
+    alignItems: 'center',
+    borderRadius: 16,
+    borderWidth: 1,
+    padding: 12,
+    gap: 12,
+    marginVertical: 4,
+  },
+  createdThumb: { width: 58, height: 58, borderRadius: 12 },
+  createdThumbPlaceholder: {
+    width: 58,
+    height: 58,
+    borderRadius: 12,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  createdInfoCol: { flex: 1, gap: 2 },
+  createdTypeTag: { fontSize: 10.5, fontWeight: '900', letterSpacing: 0.4 },
+  createdTitleText: { fontSize: 15, fontWeight: '800' },
+  createdMetaText: { fontSize: 11.5, fontWeight: '500' },
+  successActionsCol: { width: '100%', gap: 10, marginTop: 4 },
+  newFormLink: { paddingVertical: 8, alignItems: 'center' },
+  newFormLinkText: { fontSize: 13.5, fontWeight: '800' },
 });

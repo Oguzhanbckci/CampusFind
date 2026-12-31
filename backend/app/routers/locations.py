@@ -31,6 +31,26 @@ KASTAMONU_CAMPUS_LOCATIONS: list[dict] = [
 KASTAMONU_LOCATION_ORDER: dict[str, int] = {
     loc["name"]: idx for idx, loc in enumerate(KASTAMONU_CAMPUS_LOCATIONS)
 }
+
+# Harita uzerinde pinlerin ust uste binmemesi icin gorsel koordinatlar az miktarda ayrilmistir;
+# Haversine mesafe (%20 konum skoru) hesabinda asagidaki gercek OSM bina merkez koordinatlari kullanilir.
+KASTAMONU_TRUE_OSM_COORDS_BY_NAME: dict[str, tuple[float, float]] = {
+    "Rektörlük ve Öğrenci İşleri": (41.43420, 33.76524),
+    "Bilgehan Bilgili Merkez Kütüphanesi": (41.43591, 33.76432),
+    "Mühendislik ve Mimarlık Fakültesi": (41.43835, 33.76360),
+    "Fen Fakültesi": (41.43698, 33.76410),
+    "Eğitim Fakültesi": (41.42457, 33.77141),
+    "İktisadi ve İdari Bilimler Fakültesi (İİBF)": (41.43512, 33.76648),
+    "Orman Fakültesi": (41.43719, 33.76618),
+    "Sağlık Bilimleri Fakültesi": (41.43310, 33.76518),
+    "İlahiyat Fakültesi": (41.43195, 33.76612),
+    "Turizm Fakültesi": (41.43072, 33.76725),
+    "Merkezi Yemekhane ve Sosyal Tesisler": (41.43582, 33.76565),
+    "Ay Yıldız Spor ve Yaşam Merkezi": (41.43808, 33.76518),
+    "Kastamonu Meslek Yüksekokulu (MYO)": (41.43333, 33.76600),
+    "Kastamonu Teknokent": (41.44077, 33.76022),
+    "Kuzeykent Kampüs Ana Ring Durağı": (41.43448, 33.76415),
+}
 KEY_MARKER_NAME = "Bilgehan Bilgili Merkez Kütüphanesi"
 KEY_MARKER_LAT = 41.43591
 SECONDARY_MARKER_NAME = "Orman Fakültesi"

@@ -18,7 +18,7 @@ import {
 import { MatchCard } from '@/components/matching/MatchCard';
 import { CUSTODY_LABELS } from '@/constants/campus';
 import { COLORS, getCategoryDisplayLabel } from '@/constants/taxonomy';
-import { KASTAMONU_UNI_LOGO } from '@/constants/ui-theme';
+import { getAppPalette, KASTAMONU_UNI_LOGO } from '@/constants/ui-theme';
 import { useAuth } from '@/context/AuthContext';
 import { useNotifications } from '@/context/NotificationsContext';
 import {
@@ -58,41 +58,24 @@ export default function ItemDetailScreen() {
   const [deleting, setDeleting] = useState(false);
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
 
-  const palette = isDark
-    ? {
-        bg: '#0B1120',
-        card: '#131C31',
-        border: '#24304D',
-        text: '#F8FAFC',
-        muted: '#94A3B8',
-        primary: '#3B82F6',
-        inputBg: '#0F172A',
-        lostBg: '#450A0A',
-        lostText: '#FCA5A5',
-        foundBg: '#064E3B',
-        foundText: '#6EE7B7',
-        lockBg: '#312E81',
-        lockText: '#C7D2FE',
-        neutralBg: '#1E293B',
-        neutralText: '#CBD5E1',
-      }
-    : {
-        bg: '#F1F5F9',
-        card: '#FFFFFF',
-        border: '#E2E8F0',
-        text: '#0F172A',
-        muted: '#475569',
-        primary: '#2563EB',
-        inputBg: '#F8FAFC',
-        lostBg: '#FEE2E2',
-        lostText: '#991B1B',
-        foundBg: '#DCFCE7',
-        foundText: '#166534',
-        lockBg: '#EEF2FF',
-        lockText: '#3730A3',
-        neutralBg: '#E2E8F0',
-        neutralText: '#334155',
-      };
+  const theme = getAppPalette(isDark);
+  const palette = {
+    bg: theme.bg,
+    card: theme.card,
+    border: theme.border,
+    text: theme.text,
+    muted: theme.muted,
+    primary: theme.primary,
+    inputBg: theme.inputBg,
+    lostBg: theme.crimsonSoft,
+    lostText: theme.crimson,
+    foundBg: theme.emeraldSoft,
+    foundText: theme.emerald,
+    lockBg: theme.primarySoft,
+    lockText: theme.primary,
+    neutralBg: theme.chipBg,
+    neutralText: theme.muted,
+  };
 
   const loadMatches = useCallback(async (id: string) => {
     setLoadingMatches(true);

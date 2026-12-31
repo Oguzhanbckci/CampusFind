@@ -94,8 +94,10 @@ $$S = \frac{\sum_{i \in \text{mevcut}} w_i \cdot s_i}{\sum_{i \in \text{mevcut}}
 
 **Canlı Örnek (Bilgehan Bilgili Merkez Kütüphanesi):** *"Siyah JBL kulaklık kaybettim"* ile markasız *"Kütüphanede siyah kablosuz kulaklık buldum"* karşılaştırmasında aktif ağırlık toplamı $0.90$ üzerinden yeniden ölçeklenerek skor **`~%94`** (`NOTIFY >= %75`) çıkar. Ayrıntılı sunum hesabı: [`PRESENTATION_AND_REPORT_NOTES.md`](./PRESENTATION_AND_REPORT_NOTES.md).
 
-### 5.2 Otomatik V1 → V2 Yükseltme Hattı
-Fotoğraf yüklendiğinde (`POST /api/v1/items/upload-photo`), OpenCLIP çalışma zamanı mevcutsa otomatik 512-boyutlu vektör çıkarılır ve `items.image_embedding` alanına kaydedilir. `run_matching_for_item` fonksiyonu iki ilandan en az birinde geçerli `image_embedding` bulunduğunda otomatik olarak `score_pair_v2_hybrid` (`algorithm_version = 'v2_hybrid_clip'`) motoruna geçer; aksi hâlde V1 (`v1_rule`) ile kesintisiz çalışmaya devam eder.
+### 5.2 Otomatik V1 → V2 Yükseltme Hattı ve Bulut Dağıtım Tercihi
+- **Canlı 0 TL Bulut Ortamı (`512 MB RAM` Render Free Tier):** Ücretsiz konteynerin `512 MB` bellek sınırında yaklaşık `900 MB` bellek gerektiren PyTorch/OpenCLIP ağırlıklarının bellek taşmasına (`OOM`) yol açmaması için canlı sunucuda `ENABLE_CLIP_RUNTIME=false` varsayılanıyla hafif ve açıklanabilir **V1 Kural Motoru (`~75 MB RAM`, `<50 ms` yanıt süresi)** çalışır; yüklenen fotoğraflar sıkıştırılarak görsel kanıt olarak `Supabase Storage`'da saklanır.
+- **V2 Çok-Modlu Yapay Zekâ Ortamı (`>=2 GB RAM` / GPU ve Deneysel Değerlendirme):** `ENABLE_CLIP_RUNTIME=true` etkinleştirildiğinde veya `items.image_embedding` (`vector(512)`) sütununda vektör bulunduğunda `run_matching_for_item` otomatik olarak `score_pair_v2_hybrid` (`algorithm_version = 'v2_hybrid_clip'`) motoruna geçer.
+- **Gerçek OSM Koordinat Ayrımı:** Harita arayüzünde yakın binaların üst üste binmemesi için görsel pin koordinatları kullanılırken, Haversine mesafe hesabında 15 Kuzeykent binasının gerçek OpenStreetMap bina merkez koordinatları (`KASTAMONU_TRUE_OSM_COORDS_BY_NAME`) esas alınır.
 
 ---
 
@@ -135,9 +137,14 @@ Kaynak: [`evaluation/EVALUATION_REPORT.md`](../evaluation/EVALUATION_REPORT.md) 
 
 ---
 
-## 8. Doğrulama, Canlı Testler ve Sonuç
-- **Otomatik Backend Testleri (`pytest`):** Tüm birim ve entegrasyon testleri (V1 skorlayıcı, Faz 1 Auth/CRUD/Fotoğraf, Faz 2 çift yönlü otomatik eşleştirme, Faz 3 Anti-Fraud/Sohbet/QR/Hotspots, Faz 4 RLS/KVKK/Düzenle-Sil/Emanet/Kategori/Anti-Abuse/V2 otomatik yükseltme ve demo seed betiği) **`PASSED`**.
-- **Mobil Tip Güvenliği:** `npx tsc --noEmit` → **0 hata**.
-- **Canlı Supabase Doğrulaması (`backend/scripts/check_live_supabase.py`):** 7 tablonun erişimi, 15 Kuzeykent binası, güncel kütüphane OSM koordinatı (`41.43591, 33.76432`), `003` sütunları ve `item-photos` Storage bucket'ı **`[OK]`** olarak doğrulandı.
-- **Fiziksel Cihaz (iPhone Expo Go) Doğrulaması:** Kayıt, ilan oluşturma, yerleşke haritası ve eşleştirme akışı canlı ortamda doğrulandı.
-- **Sonuç:** CampusFind, tamamen sıfır maliyetle geliştirilmiş, akademik zemini güçlü, gerçek bir üniversite yerleşkesine uyarlanmış, KVKK ve kötüye kullanım korumalarıyla desteklenmiş uçtan uca çalışan bir mobil kayıp eşya eşleştirme platformudur.
+## 8. Mimari Sınırlılıklar, Güvenlik Güçlendirmeleri ve Sonuç
+- **2. Tur Güvenlik & Akış İyileştirmeleri (`docs/TODO_REVIEW_2.md`):**
+  - Kurumsal `@kastamonu.edu.tr` / `@ogr.kastamonu.edu.tr` rozet sahipliği için **6 haneli OTP doğrulama** (`POST /api/v1/auth/request-campus-otp`, `verify-campus-otp`),
+  - `database/004_storage_and_avatar.sql` ile kullanıcı klasörü bazlı **`storage.objects` RLS politikaları** ve `320×320` sıkıştırmalı profil fotoğrafı,
+  - Yarım kalan teslimlerin askıda kalmasını önleyen **Talebi İptal Et** (`POST /api/v1/claims/{id}/cancel`) + **7 gün otomatik zaman aşımı** ile ilanları `ACTIVE` durumuna döndürme,
+  - 6 haneli teslim koduna **5 hatalı deneme brute-force kilidi (`HTTP 429`)** ve yeni sohbet mesajı bildirimleri.
+- **Bilinen Sınırlılıklar:**
+  1. Expo Go (SDK 53+) uzaktan FCM/APNs push bildirimlerini kısıtladığından, prototip aşamasında anlık bildirimler **Supabase Realtime WebSocket + akıllı yoklama + uygulama içi canlı banner** ile çalışmaktadır; bağımsız APK/IPA (`EAS Build`) derlemesinde doğrudan FCM/APNs bağlanabilir.
+  2. `50` çiftlik V1 vs V2 kıyaslama verisi kontrollü Kuzeykent senaryolarından oluşturulmuştur; canlı öğrenci kullanımıyla gerçek saha veri seti ve SUS kullanılabilirlik ölçümü gelecek çalışma olarak planlanmıştır.
+- **Otomatik Backend & Mobil Doğrulama:** Tüm `pytest` senaryoları **`PASSED`**, `npx tsc --noEmit` **`0 hata`**, canlı Supabase (`001–004` SQL) ve fiziksel iPhone Expo Go akışı uçtan uca doğrulanmıştır.
+- **Sonuç:** CampusFind, tamamen sıfır maliyetle geliştirilmiş, akademik zemini şeffaf, gerçek bir üniversite yerleşkesine uyarlanmış, KVKK ve kötüye kullanım korumalarıyla desteklenmiş uçtan uca çalışan bir mobil kayıp eşya eşleştirme platformudur.

@@ -27,6 +27,7 @@ import {
 import { useAuth } from '@/context/AuthContext';
 import { useNotifications } from '@/context/NotificationsContext';
 import {
+  cancelClaim,
   fetchClaimById,
   fetchClaimMessages,
   reviewClaim,
@@ -170,6 +171,35 @@ export default function ClaimDetailScreen() {
     } finally {
       setBusy(false);
     }
+  }
+
+  function handleConfirmCancelClaim() {
+    if (!session?.access_token || !claim) return;
+    Alert.alert(
+      'Talebi / Teslim Sürecini İptal Et',
+      'Bu talebi iptal edersen açık teslim süreci kapanır ve ilan tekrar aktif olarak Keşfet akışına döner. Onaylıyor musun?',
+      [
+        { text: 'Vazgeç', style: 'cancel' },
+        {
+          text: 'İptal Et',
+          style: 'destructive',
+          onPress: () => {
+            setBusy(true);
+            setErrorMessage(null);
+            cancelClaim(session.access_token, claim.id)
+              .then(async (updated) => {
+                setClaim(updated);
+                setShowHandoverPanel(false);
+                await refreshNotifications(true);
+              })
+              .catch((err) => {
+                setErrorMessage(err instanceof Error ? err.message : 'Talep iptal edilemedi.');
+              })
+              .finally(() => setBusy(false));
+          },
+        },
+      ]
+    );
   }
 
   async function openQrScanner() {
@@ -505,6 +535,28 @@ export default function ClaimDetailScreen() {
           <View style={[styles.systemCard, { backgroundColor: palette.crimsonSoft, borderColor: palette.crimson }]}>
             <Text style={[styles.errorText, { color: palette.crimson }]}>{errorMessage}</Text>
           </View>
+        )}
+
+        {!claim.is_resolved && claim.status !== 'REJECTED' && (
+          <Pressable
+            onPress={handleConfirmCancelClaim}
+            disabled={busy}
+            style={{
+              alignSelf: 'center',
+              flexDirection: 'row',
+              alignItems: 'center',
+              gap: 6,
+              paddingHorizontal: 14,
+              paddingVertical: 8,
+              borderRadius: 999,
+              backgroundColor: palette.crimsonSoft,
+              marginTop: 6,
+            }}>
+            <Ionicons name="close-circle-outline" size={15} color={palette.crimson} />
+            <Text style={{ fontSize: 12, fontWeight: '800', color: palette.crimson }}>
+              Talebi İptal Et (İlanı Keşfet’e Döndür)
+            </Text>
+          </Pressable>
         )}
       </ScrollView>
 

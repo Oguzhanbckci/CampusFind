@@ -396,3 +396,90 @@ def test_demo_seed_and_clean_script() -> None:
     assert cleaned["items_deleted"] == 10
     remaining_ids = [r["id"] for r in fake_sb.tables["items"]]
     assert real_item["id"] in remaining_ids
+
+
+def test_review2_otp_cancel_bruteforce_and_message_notif() -> None:
+    _, client = _setup_client()
+    _, std_h = _register(client, "Standart Ogrenci", "std@gmail.com")
+    _, finder_h = _register(client, "Bulan Ogrenci", "bulan2@kastamonu.edu.tr")
+
+    # 1. Kurumsal olmayan adrese OTP istenemez (400)
+    bad_otp = client.post("/api/v1/auth/request-campus-otp", headers=std_h, json={"email": "std@gmail.com"})
+    assert bad_otp.status_code == 400
+
+    # Gecerli @ogr.kastamonu.edu.tr ile 6 haneli OTP iste ve dogrula -> rozet True olmali
+    ok_otp = client.post(
+        "/api/v1/auth/request-campus-otp",
+        headers=std_h,
+        json={"email": "oguzhan@ogr.kastamonu.edu.tr"},
+    )
+    assert ok_otp.status_code == 200
+    demo_code = ok_otp.json()["demo_otp_code"]
+    assert demo_code and len(demo_code) == 6
+
+    verified = client.post(
+        "/api/v1/auth/verify-campus-otp",
+        headers=std_h,
+        json={"code": demo_code},
+    )
+    assert verified.status_code == 200
+    assert verified.json()["is_campus_verified"] is True
+
+    # 2. Eslesme + dogrudan talep (yardimci "Sahiplik Talebi: ..." kaydi mine listesinde gizlenmeli)
+    found_item = client.post(
+        "/api/v1/items",
+        headers=finder_h,
+        json={
+            "type": "FOUND",
+            "title": "Kütüphanede Mavi Casio Saat",
+            "main_category": "kisisel",
+            "sub_category": "saat",
+            "color": "mavi",
+            "brand": "Casio",
+            "location_id": 2,
+            "event_date": "2026-12-30",
+        },
+    ).json()
+
+    claim = client.post(
+        "/api/v1/claims",
+        headers=std_h,
+        json={"found_item_id": found_item["id"]},
+    ).json()
+    cid = claim["id"]
+
+    mine_items = client.get("/api/v1/items?mine=true&status=ALL", headers=std_h).json()
+    assert all(not r["title"].startswith("Sahiplik Talebi: ") for r in mine_items)
+
+    # Onayla -> ilan Kesfet'ten kalkar
+    client.patch(f"/api/v1/claims/{cid}/review", headers=finder_h, json={"decision": "APPROVED"})
+    assert client.get("/api/v1/items").json() == []
+
+    # 3. Sohbet mesaji karsi tarafa "Yeni Mesaj" bildirimi uretmeli
+    msg_resp = client.post(
+        f"/api/v1/claims/{cid}/messages",
+        headers=std_h,
+        json={"content": "Merhaba, saat 15:00 uygun mu?"},
+    )
+    assert msg_resp.status_code == 201
+    finder_notifs = client.get("/api/v1/notifications", headers=finder_h).json()
+    assert any("Yeni Mesaj:" in n["title"] for n in finder_notifs)
+
+    # 4. 5 yanlis teslim kodu denemesinde brute-force kilidi (429) devreye girmeli
+    for attempt in range(5):
+        wrong = client.post(
+            f"/api/v1/claims/{cid}/handover",
+            headers=finder_h,
+            json={"code": "000000"},
+        )
+        if attempt < 4:
+            assert wrong.status_code == 400
+        else:
+            assert wrong.status_code == 429
+
+    # 5. Talebi iptal et -> ilan tekrar ACTIVE olup Kesfet akisina donmeli!
+    cancelled = client.post(f"/api/v1/claims/{cid}/cancel", headers=std_h)
+    assert cancelled.status_code == 200
+    assert cancelled.json()["status"] == "REJECTED"
+    active_after_cancel = client.get("/api/v1/items").json()
+    assert any(i["id"] == found_item["id"] and i["status"] == "ACTIVE" for i in active_after_cancel)

@@ -47,8 +47,9 @@ Tamamlanan adımlar `[x]` ile işaretlenir. Kapsam şişmesini önlemek için **
 - [x] Canlı ortam doğrulaması (`003_rls_custody_and_trust.sql` + `backend/scripts/check_live_supabase.py` tüm `[OK]` + iPhone Expo Go canlı testi)
 - [x] Sunumluk Kastamonu Kuzeykent demo verisi betiği (`backend/scripts/seed_kastamonu_demo.py`, `--clean` destekli)
 - [x] Fotoğraf yükleme ve ilan eşleştirmeye otomatik V2 CLIP `image_embedding` / `pgvector` hattı bağlandı (kurulu değilse güvenli V1 fallback)
-- [x] **0 TL Bulut Deploy (Render.com Frankfurt — Canlı):** `https://campusfind-4e31.onrender.com` üzerinde FastAPI + CPU OpenCLIP (`clip_runtime_available: true`) yayına alındı (`docs/HUGGINGFACE_DEPLOY_GUIDE.md`)
+- [x] **0 TL Bulut Deploy (Render.com Frankfurt — Canlı):** `https://campusfind-4e31.onrender.com` üzerinde hafif V1 modu (`512 MB RAM` OOM korumalı, `ENABLE_CLIP_RUNTIME=false`) yayına alındı; V2 OpenCLIP yüksek RAM/deney ortamı için modüler tutuldu
 - [x] Tam metin akademik final proje raporu (`docs/FINAL_PROJECT_REPORT.md`)
+- [x] 2. Tur Ürünleşme & Güvenlik Paketi (`docs/TODO_REVIEW_2.md`): Animasyonlu açılış, profil fotoğrafı + `004_storage_and_avatar.sql` Storage RLS, `"Kişi — Ürün"` Mesaj Kutusu, 3 sekmeli İlanlarım, 6 haneli kurumsal OTP rozet doğrulaması, talep iptali & 5 deneme teslim kodu kilidi
 
 ---
 

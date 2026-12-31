@@ -67,6 +67,22 @@ class RegisterRequest(BaseModel):
     password: str = Field(..., min_length=6, max_length=128)
 
 
+class CampusOtpRequest(BaseModel):
+    email: EmailStr | None = None
+
+
+class CampusOtpRequestOut(BaseModel):
+    sent: bool = True
+    target_email: str
+    expires_in_seconds: int = 600
+    demo_otp_code: str | None = None
+    message: str
+
+
+class CampusOtpVerifyRequest(BaseModel):
+    code: str = Field(..., min_length=6, max_length=6)
+
+
 class UserProfile(BaseModel):
     id: str
     full_name: str

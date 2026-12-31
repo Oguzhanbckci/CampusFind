@@ -1,6 +1,7 @@
-"""Kimlik dogrulama, profil resmi ve kullanici guvenilirlik skoru uc noktalari."""
+"""Kimlik dogrulama, kurumsal OTP rozet dogrulama, profil resmi ve guvenilirlik skoru."""
 
 import base64
+import secrets
 import time
 from io import BytesIO
 
@@ -8,13 +9,25 @@ from fastapi import APIRouter, Depends, HTTPException
 from PIL import Image, ImageOps, UnidentifiedImageError
 from supabase import Client
 
-from app.core.deps import get_current_user, require_supabase, sync_public_user
-from app.schemas import Base64PhotoUploadRequest, RegisterRequest, UserProfile, UserTrustOut
+from app.core.config import get_settings
+from app.core.deps import get_current_user, is_campus_email, require_supabase, sync_public_user
+from app.schemas import (
+    Base64PhotoUploadRequest,
+    CampusOtpRequest,
+    CampusOtpRequestOut,
+    CampusOtpVerifyRequest,
+    RegisterRequest,
+    UserProfile,
+    UserTrustOut,
+)
 from app.services.trust_service import compute_user_trust
 
 router = APIRouter(prefix="/api/v1/auth", tags=["Kimlik Doğrulama"])
 AVATAR_BUCKET = "item-photos"
 MAX_AVATAR_BYTES = 5 * 1024 * 1024  # 5 MB ham giris -> ~20 KB 320x320 JPEG cikis
+OTP_TTL_SECONDS = 600
+MAX_OTP_ATTEMPTS = 5
+_CAMPUS_OTP_STORE: dict[str, dict] = {}
 
 
 @router.post("/register", status_code=201, response_model=UserProfile)
@@ -192,6 +205,92 @@ def delete_profile_avatar(
     return current_user.model_copy(
         update={
             "avatar_url": None,
+            "trust_score": trust.trust_score,
+            "flag_status": trust.flag_status,
+        }
+    )
+
+
+@router.post("/request-campus-otp", response_model=CampusOtpRequestOut)
+def request_campus_otp(
+    payload: CampusOtpRequest | None = None,
+    current_user: UserProfile = Depends(get_current_user),
+) -> CampusOtpRequestOut:
+    target_email = (
+        str(payload.email).strip().lower()
+        if payload and payload.email
+        else current_user.email.strip().lower()
+    )
+    if not is_campus_email(target_email):
+        raise HTTPException(
+            status_code=400,
+            detail="Yalnızca @kastamonu.edu.tr ve @ogr.kastamonu.edu.tr adresleri doğrulanabilir.",
+        )
+
+    code = f"{secrets.randbelow(900000) + 100000}"
+    _CAMPUS_OTP_STORE[current_user.id] = {
+        "code": code,
+        "email": target_email,
+        "expires_at": time.time() + OTP_TTL_SECONDS,
+        "attempts": 0,
+    }
+    settings = get_settings()
+    expose_demo = settings.app_env.lower() != "production"
+
+    return CampusOtpRequestOut(
+        sent=True,
+        target_email=target_email,
+        expires_in_seconds=OTP_TTL_SECONDS,
+        demo_otp_code=code if expose_demo else None,
+        message=f"{target_email} adresi için 6 haneli kurumsal doğrulama kodu oluşturuldu.",
+    )
+
+
+@router.post("/verify-campus-otp", response_model=UserProfile)
+def verify_campus_otp(
+    payload: CampusOtpVerifyRequest,
+    current_user: UserProfile = Depends(get_current_user),
+    sb: Client = Depends(require_supabase),
+) -> UserProfile:
+    entry = _CAMPUS_OTP_STORE.get(current_user.id)
+    if not entry:
+        raise HTTPException(
+            status_code=400,
+            detail="Aktif doğrulama kodu bulunamadı. Lütfen önce kod talep edin.",
+        )
+    if time.time() > float(entry["expires_at"]):
+        _CAMPUS_OTP_STORE.pop(current_user.id, None)
+        raise HTTPException(
+            status_code=400,
+            detail="Doğrulama kodunun süresi dolmuş. Lütfen yeni kod talep edin.",
+        )
+    if int(entry["attempts"]) >= MAX_OTP_ATTEMPTS:
+        _CAMPUS_OTP_STORE.pop(current_user.id, None)
+        raise HTTPException(
+            status_code=429,
+            detail="Çok fazla hatalı deneme yapıldı. Lütfen yeni doğrulama kodu isteyin.",
+        )
+
+    if payload.code.strip() != str(entry["code"]):
+        entry["attempts"] = int(entry["attempts"]) + 1
+        remaining = MAX_OTP_ATTEMPTS - int(entry["attempts"])
+        if remaining <= 0:
+            _CAMPUS_OTP_STORE.pop(current_user.id, None)
+            raise HTTPException(
+                status_code=429,
+                detail="Çok fazla hatalı deneme yapıldı. Lütfen yeni doğrulama kodu isteyin.",
+            )
+        raise HTTPException(
+            status_code=400,
+            detail=f"Doğrulama kodu hatalı. Kalan deneme hakkı: {remaining}",
+        )
+
+    _CAMPUS_OTP_STORE.pop(current_user.id, None)
+    sb.table("users").update({"is_campus_verified": True}).eq("id", current_user.id).execute()
+    trust = compute_user_trust(sb, current_user.id, persist=False)
+    return current_user.model_copy(
+        update={
+            "is_campus_verified": True,
             "trust_score": trust.trust_score,
             "flag_status": trust.flag_status,
         }
