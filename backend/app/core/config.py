@@ -26,6 +26,9 @@ class Settings(BaseSettings):
     enable_clip_runtime: bool = False
     # True yapildiginda yeni .kastamonu.edu.tr kayitlari 6 haneli OTP dogrulanana kadar rozet almaz
     require_campus_otp: bool = False
+    # Moderasyon ve ilan yasam dongusu ayarlari
+    admin_moderation_key: str = ""
+    item_expiry_days: int = 30
 
     @property
     def cors_origin_list(self) -> list[str]:

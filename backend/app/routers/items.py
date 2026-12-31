@@ -1,6 +1,7 @@
 """Ilan olusturma, listeleme, detay, duzenleme, silme, durum guncelleme ve fotograf yukleme."""
 
 import base64
+import logging
 from io import BytesIO
 from typing import Any, Literal
 from uuid import uuid4
@@ -25,6 +26,7 @@ from app.schemas import (
 )
 from app.services.matching_service import (
     _is_missing_custody_column_error,
+    archive_expired_active_items,
     encode_legacy_custody_description,
     list_matches_for_item,
     row_to_item_out,
@@ -32,6 +34,7 @@ from app.services.matching_service import (
     select_items_safe,
 )
 
+logger = logging.getLogger("campusfind.items")
 router = APIRouter(prefix="/api/v1/items", tags=["İlanlar"])
 
 STORAGE_BUCKET = "item-photos"
@@ -50,11 +53,12 @@ def _cache_photo_embedding(photo_url: str, embedding: list[float]) -> None:
 def _ensure_bucket_exists(sb: Client) -> None:
     try:
         sb.storage.get_bucket(STORAGE_BUCKET)
-    except Exception:
+    except Exception as exc:
+        logger.debug("Bucket check failed (%s): %s", STORAGE_BUCKET, exc)
         try:
             sb.storage.create_bucket(STORAGE_BUCKET, options={"public": True})
-        except Exception:
-            pass
+        except Exception as create_exc:
+            logger.warning("Bucket create skipped (%s): %s", STORAGE_BUCKET, create_exc)
 
 
 def _process_image_to_jpeg(raw_bytes: bytes, mime_hint: str | None = None) -> tuple[bytes, str, str]:
@@ -286,6 +290,7 @@ def list_items(
     q: str | None = Query(default=None),
     mine: bool = Query(default=False),
     limit: int = Query(default=50, ge=1, le=100),
+    offset: int = Query(default=0, ge=0, le=5000),
     current_user: UserProfile | None = Depends(get_optional_user),
     sb: Client = Depends(require_supabase),
 ) -> list[ItemOut]:
@@ -294,6 +299,11 @@ def list_items(
             status_code=401,
             detail="Kendi ilanlarınızı görmek için giriş yapmalısınız.",
         )
+
+    try:
+        archive_expired_active_items(sb)
+    except Exception as exc:
+        logger.warning("Expiry sweep failed: %s", exc)
 
     filters: list[tuple[str, Any]] = []
     if mine and current_user is not None:
@@ -307,22 +317,20 @@ def list_items(
     if status != "ALL":
         filters.append(("status", status))
 
-    search_limit = min(max(limit * 3, 100), 200) if (q and q.strip()) else limit
-    rows = select_items_safe(
-        sb,
-        filters,
-        order_col="created_at",
-        order_desc=True,
-        limit=search_limit,
-    )
-
-    # Dogrudan talep acildiginda arka planda olusturulan yardimci kayitlari kullanici listelerinden gizle
-    rows = [
-        r for r in rows if not str(r.get("title") or "").startswith("Sahiplik Talebi: ")
-    ]
-
-    if q and q.strip():
-        needle = normalize_turkish(q)
+    has_query = bool(q and q.strip())
+    if has_query:
+        search_limit = min(max((offset + limit) * 3, 120), 300)
+        rows = select_items_safe(
+            sb,
+            filters,
+            order_col="created_at",
+            order_desc=True,
+            limit=search_limit,
+        )
+        rows = [
+            r for r in rows if not str(r.get("title") or "").startswith("Sahiplik Talebi: ")
+        ]
+        needle = normalize_turkish(q or "")
         filtered: list[dict[str, Any]] = []
         for row in rows:
             haystack = normalize_turkish(
@@ -336,9 +344,33 @@ def list_items(
             )
             if needle in haystack:
                 filtered.append(row)
-                if len(filtered) >= limit:
+                if len(filtered) >= offset + limit:
                     break
-        rows = filtered
+        rows = filtered[offset : offset + limit]
+    elif not mine and status == "ACTIVE":
+        rows = select_items_safe(
+            sb,
+            filters,
+            order_col="created_at",
+            order_desc=True,
+            limit=limit,
+            offset=offset,
+        )
+        rows = [
+            r for r in rows if not str(r.get("title") or "").startswith("Sahiplik Talebi: ")
+        ]
+    else:
+        rows = select_items_safe(
+            sb,
+            filters,
+            order_col="created_at",
+            order_desc=True,
+            limit=offset + limit + 20,
+        )
+        rows = [
+            r for r in rows if not str(r.get("title") or "").startswith("Sahiplik Talebi: ")
+        ]
+        rows = rows[offset : offset + limit]
 
     return [row_to_item_out(row) for row in rows[:limit]]
 

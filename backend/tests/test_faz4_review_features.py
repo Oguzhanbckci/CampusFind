@@ -483,3 +483,80 @@ def test_review2_otp_cancel_bruteforce_and_message_notif() -> None:
     assert cancelled.json()["status"] == "REJECTED"
     active_after_cancel = client.get("/api/v1/items").json()
     assert any(i["id"] == found_item["id"] and i["status"] == "ACTIVE" for i in active_after_cancel)
+
+
+def test_review2_pagination_expiry_reports_and_account_delete() -> None:
+    from app.services.matching_service import archive_expired_active_items
+
+    fake_sb, client = _setup_client()
+    user_id, user_h = _register(client, "Ahmet Ogrenci", "ahmet@ogr.kastamonu.edu.tr")
+    _, mod_h = _register(client, "Kampus Guvenlik", "guvenlik@kastamonu.edu.tr")
+
+    created_ids: list[str] = []
+    for idx in range(5):
+        resp = client.post(
+            "/api/v1/items",
+            headers=user_h,
+            json={
+                "type": "LOST",
+                "title": f"Sayfalama Test Ilani {idx + 1}",
+                "main_category": "diger",
+                "sub_category": "diger",
+                "location_id": 2,
+                "event_date": "2026-12-30",
+            },
+        )
+        assert resp.status_code == 201
+        created_ids.append(resp.json()["id"])
+
+    # 1. Sayfalama (limit=2, offset=2)
+    page1 = client.get("/api/v1/items?limit=2&offset=0").json()
+    page2 = client.get("/api/v1/items?limit=2&offset=2").json()
+    assert len(page1) == 2
+    assert len(page2) == 2
+    assert {r["id"] for r in page1}.isdisjoint({r["id"] for r in page2})
+
+    # 2. 30 gunluk otomatik arsivleme + bildirim
+    old_item_id = created_ids[0]
+    old_row = next(r for r in fake_sb.tables["items"] if r["id"] == old_item_id)
+    old_row["created_at"] = (datetime.now(timezone.utc) - timedelta(days=35)).isoformat()
+    archived_count = archive_expired_active_items(fake_sb, max_age_days=30, force=True)
+    assert archived_count == 1
+    assert client.get(f"/api/v1/items/{old_item_id}").json()["status"] == "RESOLVED"
+    notifs = client.get("/api/v1/notifications", headers=user_h).json()
+    assert any("İlan Süresi Doldu" in n["title"] for n in notifs)
+
+    # 3. Sikayet ve moderasyon (REMOVE_ITEM)
+    target_item_id = created_ids[1]
+    report_resp = client.post(
+        "/api/v1/reports",
+        headers=user_h,
+        json={
+            "target_type": "ITEM",
+            "target_id": target_item_id,
+            "reason": "SPAM_FAKE",
+            "details": "Test spam ilani",
+        },
+    )
+    assert report_resp.status_code == 201
+    report_id = report_resp.json()["id"]
+
+    listed_reports = client.get("/api/v1/reports", headers=mod_h)
+    assert listed_reports.status_code == 200
+    assert any(r["id"] == report_id for r in listed_reports.json())
+
+    mod_resp = client.patch(
+        f"/api/v1/reports/{report_id}/moderate",
+        headers=mod_h,
+        json={"action": "REMOVE_ITEM"},
+    )
+    assert mod_resp.status_code == 200
+    assert mod_resp.json()["status"] == "RESOLVED"
+    assert client.get(f"/api/v1/items/{target_item_id}").json()["status"] == "RESOLVED"
+
+    # 4. KVKK Hesap Silme (DELETE /api/v1/auth/account)
+    del_resp = client.delete("/api/v1/auth/account", headers=user_h)
+    assert del_resp.status_code == 200
+    assert del_resp.json() == {"deleted": True, "user_id": user_id}
+    assert all(r["user_id"] != user_id for r in fake_sb.tables["items"])
+    assert client.get("/api/v1/auth/me", headers=user_h).status_code == 401

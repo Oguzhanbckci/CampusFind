@@ -328,3 +328,42 @@ class CampusStatsOut(BaseModel):
     avg_resolution_hours: float | None = None
     hotspots: list[LocationHotspotOut] = Field(default_factory=list)
     top_categories: list[CategoryStatOut] = Field(default_factory=list)
+
+
+# ---- TODO_REVIEW_2: KVKK Hesap Silme ve Moderasyon/Sikayet Semalari ----
+
+
+class AccountDeleteOut(BaseModel):
+    deleted: bool = True
+    user_id: str
+
+
+ReportReason = Literal[
+    "SPAM_FAKE",
+    "INAPPROPRIATE",
+    "ABUSE_HARASSMENT",
+    "WRONG_INFO",
+    "OTHER",
+]
+
+
+class ReportCreateRequest(BaseModel):
+    target_type: Literal["ITEM", "CLAIM", "MESSAGE"]
+    target_id: str = Field(..., min_length=1, max_length=120)
+    reason: ReportReason
+    details: str | None = Field(default=None, max_length=600)
+
+
+class ReportOut(BaseModel):
+    id: str
+    reporter_id: str
+    target_type: str
+    target_id: str
+    reason: str
+    details: str | None = None
+    status: str = "OPEN"
+    created_at: datetime | str | None = None
+
+
+class ModerationActionRequest(BaseModel):
+    action: Literal["DISMISS", "REMOVE_ITEM", "RESTRICT_USER"]

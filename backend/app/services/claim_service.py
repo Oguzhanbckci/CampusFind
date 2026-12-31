@@ -1,5 +1,6 @@
 """Sahiplik dogrulama talepleri, onayli sohbet, QR/kod teslim ve Anti-Abuse entegrasyonu (Faz 3-4)."""
 
+import logging
 import secrets
 from datetime import datetime, timedelta, timezone
 from typing import Any
@@ -23,6 +24,7 @@ from app.services.trust_service import (
     enforce_claim_rate_limit,
 )
 
+logger = logging.getLogger("campusfind.claims")
 MAX_HANDOVER_ATTEMPTS = 5
 STALE_CLAIM_DAYS = 7
 _HANDOVER_FAILED_ATTEMPTS: dict[str, int] = {}
@@ -427,21 +429,205 @@ def release_stale_approved_claims(sb: Client, stale_days: int = STALE_CLAIM_DAYS
     return released
 
 
+def _batch_fetch_users(sb: Client, user_ids: list[str]) -> dict[str, dict[str, Any]]:
+    unique_ids = list({uid for uid in user_ids if uid})
+    if not unique_ids:
+        return {}
+    for cols in (
+        "id,full_name,is_campus_verified,avatar_url",
+        "id,full_name,is_campus_verified",
+    ):
+        try:
+            res = sb.table("users").select(cols).in_("id", unique_ids).execute()
+            return {str(r["id"]): dict(r) for r in (res.data or [])}
+        except Exception as exc:
+            if "avatar_url" in cols and "avatar_url" in str(exc).lower():
+                logger.debug("users.avatar_url missing, falling back: %s", exc)
+                continue
+            raise
+    return {}
+
+
 def list_claims_for_user(sb: Client, current_user: UserProfile) -> list[ClaimOut]:
-    release_stale_approved_claims(sb)
-    claims_res = (
-        sb.table("claims")
-        .select(
-            "id,match_id,claimer_id,verification_answer,status,handover_code,resolved_at,created_at"
+    """Fetch user's claims without N+1 queries using batched .in_() lookups."""
+    try:
+        release_stale_approved_claims(sb)
+    except Exception as exc:
+        logger.warning("Stale claim sweep failed: %s", exc)
+
+    my_found_rows = select_items_safe(
+        sb,
+        [("user_id", current_user.id), ("type", "FOUND")],
+        limit=200,
+    )
+    item_by_id: dict[str, dict[str, Any]] = {str(r["id"]): r for r in my_found_rows}
+    my_found_ids = list(item_by_id.keys())
+
+    match_by_id: dict[str, dict[str, Any]] = {}
+    if my_found_ids:
+        m_res = (
+            sb.table("matches")
+            .select("id,lost_item_id,found_item_id,total_score,confidence_ratio,status")
+            .in_("found_item_id", my_found_ids)
+            .execute()
         )
+        for m in m_res.data or []:
+            match_by_id[str(m["id"])] = m
+
+    claim_cols = (
+        "id,match_id,claimer_id,verification_answer,status,handover_code,resolved_at,created_at"
+    )
+    claims_by_id: dict[str, dict[str, Any]] = {}
+
+    c_as_claimer = (
+        sb.table("claims")
+        .select(claim_cols)
+        .eq("claimer_id", current_user.id)
+        .execute()
+    )
+    for row in c_as_claimer.data or []:
+        claims_by_id[str(row["id"])] = row
+
+    if match_by_id:
+        c_as_finder = (
+            sb.table("claims")
+            .select(claim_cols)
+            .in_("match_id", list(match_by_id.keys()))
+            .execute()
+        )
+        for row in c_as_finder.data or []:
+            claims_by_id[str(row["id"])] = row
+
+    if not claims_by_id:
+        return []
+
+    missing_match_ids = list(
+        {str(c["match_id"]) for c in claims_by_id.values() if str(c["match_id"]) not in match_by_id}
+    )
+    if missing_match_ids:
+        extra_m = (
+            sb.table("matches")
+            .select("id,lost_item_id,found_item_id,total_score,confidence_ratio,status")
+            .in_("id", missing_match_ids)
+            .execute()
+        )
+        for m in extra_m.data or []:
+            match_by_id[str(m["id"])] = m
+
+    needed_item_ids: set[str] = set()
+    for m in match_by_id.values():
+        if m.get("lost_item_id"):
+            needed_item_ids.add(str(m["lost_item_id"]))
+        if m.get("found_item_id"):
+            needed_item_ids.add(str(m["found_item_id"]))
+    missing_item_ids = [iid for iid in needed_item_ids if iid not in item_by_id]
+    if missing_item_ids:
+        extra_items = select_items_safe(
+            sb,
+            in_filters=[("id", missing_item_ids)],
+            limit=len(missing_item_ids) + 5,
+        )
+        for item_row in extra_items:
+            item_by_id[str(item_row["id"])] = item_row
+
+    user_ids: list[str] = []
+    for c in claims_by_id.values():
+        user_ids.append(str(c["claimer_id"]))
+        m = match_by_id.get(str(c["match_id"]))
+        if m:
+            f_row = item_by_id.get(str(m["found_item_id"]))
+            if f_row:
+                user_ids.append(str(f_row["user_id"]))
+    users_by_id = _batch_fetch_users(sb, user_ids)
+
+    all_claim_ids = list(claims_by_id.keys())
+    msg_res = (
+        sb.table("messages")
+        .select("id,claim_id,sender_id,content,created_at")
+        .in_("claim_id", all_claim_ids)
         .order("created_at", desc=True)
         .execute()
     )
+    msg_counts: dict[str, int] = {}
+    latest_msg_by_claim: dict[str, dict[str, Any]] = {}
+    for msg in msg_res.data or []:
+        cid = str(msg["claim_id"])
+        msg_counts[cid] = msg_counts.get(cid, 0) + 1
+        if cid not in latest_msg_by_claim:
+            latest_msg_by_claim[cid] = msg
+
+    trust_by_uid: dict[str, Any] = {}
     out: list[ClaimOut] = []
-    for row in claims_res.data or []:
-        hydrated = hydrate_claim(sb, row, current_user.id)
-        if hydrated.claimer_id == current_user.id or hydrated.finder_id == current_user.id:
-            out.append(hydrated)
+
+    for cid, claim_row in claims_by_id.items():
+        match_row = match_by_id.get(str(claim_row["match_id"]))
+        lost_row = item_by_id.get(str(match_row["lost_item_id"])) if match_row else None
+        found_row = item_by_id.get(str(match_row["found_item_id"])) if match_row else None
+
+        claimer_id = str(claim_row["claimer_id"])
+        finder_id = str(found_row["user_id"]) if found_row else ""
+        if current_user.id not in {claimer_id, finder_id}:
+            continue
+
+        resolved_at = claim_row.get("resolved_at")
+        is_resolved = resolved_at is not None
+        raw_code = (claim_row.get("handover_code") or "").strip() or None
+        visible_code = raw_code if (current_user.id == claimer_id or is_resolved) else None
+        verification_question = (
+            (found_row.get("verification_question") or "").strip() or None if found_row else None
+        )
+
+        claimer_party: ClaimPartyOut | None = None
+        if claimer_id in users_by_id:
+            if claimer_id not in trust_by_uid:
+                trust_by_uid[claimer_id] = compute_user_trust(sb, claimer_id, persist=False)
+            trust = trust_by_uid[claimer_id]
+            c_user = users_by_id[claimer_id]
+            claimer_party = ClaimPartyOut(
+                id=claimer_id,
+                full_name=str(c_user.get("full_name") or "Kullanıcı"),
+                is_campus_verified=bool(c_user.get("is_campus_verified", False)),
+                avatar_url=c_user.get("avatar_url"),
+                trust_score=trust.trust_score,
+                flag_status=trust.flag_status,
+                trust_warning=build_claimer_warning(trust),
+            )
+
+        finder_party: ClaimPartyOut | None = None
+        if finder_id and finder_id in users_by_id:
+            f_user = users_by_id[finder_id]
+            finder_party = ClaimPartyOut(
+                id=finder_id,
+                full_name=str(f_user.get("full_name") or "Kullanıcı"),
+                is_campus_verified=bool(f_user.get("is_campus_verified", False)),
+                avatar_url=f_user.get("avatar_url"),
+            )
+
+        latest_msg = latest_msg_by_claim.get(cid)
+        out.append(
+            ClaimOut(
+                id=cid,
+                match_id=str(claim_row["match_id"]),
+                claimer_id=claimer_id,
+                finder_id=finder_id,
+                claimer=claimer_party,
+                finder=finder_party,
+                lost_item=row_to_item_out(lost_row) if lost_row else None,
+                found_item=row_to_item_out(found_row) if found_row else None,
+                verification_question=verification_question,
+                verification_answer=claim_row.get("verification_answer"),
+                status=claim_row.get("status") or "PENDING",
+                handover_code=visible_code,
+                is_resolved=is_resolved,
+                resolved_at=resolved_at,
+                last_message=str(latest_msg["content"]) if latest_msg else None,
+                last_message_at=latest_msg.get("created_at") if latest_msg else None,
+                last_message_sender_id=str(latest_msg["sender_id"]) if latest_msg else None,
+                message_count=msg_counts.get(cid, 0),
+                created_at=claim_row.get("created_at"),
+            )
+        )
+
     out.sort(
         key=lambda c: str(c.last_message_at or c.created_at or ""),
         reverse=True,

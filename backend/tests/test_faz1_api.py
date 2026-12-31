@@ -26,6 +26,8 @@ class _FakeTableQuery:
         self.table_name = table_name
         self.action = "select"
         self.filters: list[tuple[str, object]] = []
+        self.in_filters: list[tuple[str, set[str]]] = []
+        self.range_bounds: tuple[int, int] | None = None
         self.payload: object = None
         self.limit_n: int | None = None
         self.order_col: str | None = None
@@ -58,6 +60,14 @@ class _FakeTableQuery:
         self.filters.append((col, val))
         return self
 
+    def in_(self, col: str, values: list[object]) -> "_FakeTableQuery":
+        self.in_filters.append((col, {str(v) for v in values}))
+        return self
+
+    def range(self, start: int, end: int) -> "_FakeTableQuery":
+        self.range_bounds = (start, end)
+        return self
+
     def order(self, col: str, desc: bool = False) -> "_FakeTableQuery":
         self.order_col = col
         self.order_desc = desc
@@ -74,6 +84,9 @@ class _FakeTableQuery:
                 if bool(actual) is not val:
                     return False
             elif str(actual) != str(val):
+                return False
+        for col, allowed in self.in_filters:
+            if str(row.get(col)) not in allowed:
                 return False
         return True
 
@@ -149,7 +162,10 @@ class _FakeTableQuery:
         matched = [row for row in rows if self._matches(row)]
         if self.order_col:
             matched.sort(key=lambda r: r.get(self.order_col) or "", reverse=self.order_desc)
-        if self.limit_n is not None:
+        if self.range_bounds is not None:
+            start, end = self.range_bounds
+            matched = matched[start : end + 1]
+        elif self.limit_n is not None:
             matched = matched[: self.limit_n]
 
         if self.table_name == "items":
@@ -184,6 +200,12 @@ class _FakeAuthAdmin:
                     user.user_metadata = merged
                 return SimpleNamespace(user=user)
         raise ValueError("User not found")
+
+    def delete_user(self, uid: str) -> None:
+        to_delete = [email for email, user in self.db.auth_users_by_email.items() if user.id == uid]
+        for email in to_delete:
+            self.db.auth_users_by_email.pop(email, None)
+            self.db.tokens.pop(f"tok-{email}", None)
 
 
 class _FakeAuth:
@@ -247,6 +269,7 @@ class _FakeSupabase:
             "notifications": [],
             "claims": [],
             "messages": [],
+            "reports": [],
         }
         self.auth_users_by_email: dict[str, SimpleNamespace] = {}
         self.tokens: dict[str, SimpleNamespace] = {}

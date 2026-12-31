@@ -1,6 +1,7 @@
 """Kimlik dogrulama, kurumsal OTP rozet dogrulama, profil resmi ve guvenilirlik skoru."""
 
 import base64
+import logging
 import secrets
 import time
 from io import BytesIO
@@ -12,6 +13,7 @@ from supabase import Client
 from app.core.config import get_settings
 from app.core.deps import get_current_user, is_campus_email, require_supabase, sync_public_user
 from app.schemas import (
+    AccountDeleteOut,
     Base64PhotoUploadRequest,
     CampusOtpRequest,
     CampusOtpRequestOut,
@@ -22,6 +24,7 @@ from app.schemas import (
 )
 from app.services.trust_service import compute_user_trust
 
+logger = logging.getLogger("campusfind.auth")
 router = APIRouter(prefix="/api/v1/auth", tags=["Kimlik Doğrulama"])
 AVATAR_BUCKET = "item-photos"
 MAX_AVATAR_BYTES = 5 * 1024 * 1024  # 5 MB ham giris -> ~20 KB 320x320 JPEG cikis
@@ -125,13 +128,13 @@ def _persist_user_avatar(sb: Client, current_user: UserProfile, avatar_url: str 
                 }
             },
         )
-    except Exception:
-        pass
+    except Exception as exc:
+        logger.warning("Avatar metadata sync failed for user %s: %s", current_user.id, exc)
 
     try:
         sb.table("users").update({"avatar_url": avatar_url}).eq("id", current_user.id).execute()
-    except Exception:
-        pass
+    except Exception as exc:
+        logger.debug("public.users avatar_url update skipped for %s: %s", current_user.id, exc)
 
 
 @router.post("/avatar", response_model=UserProfile)
@@ -156,11 +159,12 @@ def upload_profile_avatar(
     processed_bytes, content_type, ext = _resize_avatar_bytes(raw_bytes, payload.mime_type)
     try:
         sb.storage.get_bucket(AVATAR_BUCKET)
-    except Exception:
+    except Exception as exc:
+        logger.debug("Storage bucket check failed (%s): %s", AVATAR_BUCKET, exc)
         try:
             sb.storage.create_bucket(AVATAR_BUCKET, options={"public": True})
-        except Exception:
-            pass
+        except Exception as create_exc:
+            logger.warning("Storage bucket create skipped (%s): %s", AVATAR_BUCKET, create_exc)
 
     storage_path = f"avatars/{current_user.id}.{ext}"
     try:
@@ -197,8 +201,8 @@ def delete_profile_avatar(
         sb.storage.from_(AVATAR_BUCKET).remove(
             [f"avatars/{current_user.id}.jpg", f"avatars/{current_user.id}.heic"]
         )
-    except Exception:
-        pass
+    except Exception as exc:
+        logger.warning("Avatar storage removal failed for %s: %s", current_user.id, exc)
 
     _persist_user_avatar(sb, current_user, None)
     trust = compute_user_trust(sb, current_user.id, persist=False)
@@ -295,3 +299,37 @@ def verify_campus_otp(
             "flag_status": trust.flag_status,
         }
     )
+
+
+@router.delete("/account", response_model=AccountDeleteOut)
+def delete_my_account(
+    current_user: UserProfile = Depends(get_current_user),
+    sb: Client = Depends(require_supabase),
+) -> AccountDeleteOut:
+    """KVKK unutulma hakki: kullanicinin hesabini ve iliskili verilerini kalici olarak siler."""
+    uid = current_user.id
+    try:
+        sb.storage.from_(AVATAR_BUCKET).remove(
+            [f"avatars/{uid}.jpg", f"avatars/{uid}.heic"]
+        )
+    except Exception as exc:
+        logger.warning("Avatar cleanup during account delete failed for %s: %s", uid, exc)
+
+    for table_name, col_name in (
+        ("claims", "claimer_id"),
+        ("notifications", "user_id"),
+        ("items", "user_id"),
+        ("users", "id"),
+    ):
+        try:
+            sb.table(table_name).delete().eq(col_name, uid).execute()
+        except Exception as exc:
+            logger.warning("Table %s cleanup failed during account delete for %s: %s", table_name, uid, exc)
+
+    try:
+        sb.auth.admin.delete_user(uid)
+    except Exception as exc:
+        logger.warning("Supabase Auth delete_user skipped for %s: %s", uid, exc)
+
+    _CAMPUS_OTP_STORE.pop(uid, None)
+    return AccountDeleteOut(deleted=True, user_id=uid)

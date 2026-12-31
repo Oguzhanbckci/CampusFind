@@ -12,6 +12,7 @@ from app.routers.claims import router as claims_router
 from app.routers.items import router as items_router
 from app.routers.locations import router as locations_router
 from app.routers.notifications import router as notifications_router
+from app.routers.reports import router as reports_router
 from app.routers.stats import router as stats_router
 from app.schemas import HybridMatchPreviewRequest, MatchPreviewRequest, MatchResult
 
@@ -40,6 +41,7 @@ app.include_router(locations_router)
 app.include_router(items_router)
 app.include_router(notifications_router)
 app.include_router(claims_router)
+app.include_router(reports_router)
 app.include_router(stats_router)
 
 

@@ -4,8 +4,10 @@ PostgREST cift FK belirsizligine (PGRST201) takilmamak icin yalnizca temel
 .select(), .eq(), .order(), .limit(), .insert(), .update() cagrilari kullanilir.
 """
 
+import logging
 import re
-from datetime import date
+import time
+from datetime import date, datetime, timedelta, timezone
 from typing import Any
 
 from fastapi import HTTPException
@@ -24,6 +26,10 @@ from app.schemas import (
     ItemOut,
     LocationPoint,
 )
+
+logger = logging.getLogger("campusfind.matching")
+_LAST_EXPIRY_SWEEP_TS: float = 0.0
+_EXPIRY_SWEEP_INTERVAL_SECONDS = 600.0
 
 # KVKK (A3): Herkese acik ilan yanitlarinda owner.email dondurulmez!
 ITEM_SELECT_V2 = (
@@ -104,24 +110,102 @@ def _is_missing_custody_column_error(exc: Exception) -> bool:
     )
 
 
-def select_items_safe(sb: Client, filters: list[tuple[str, Any]] | None = None, *, order_col: str | None = None, order_desc: bool = False, limit: int | None = None) -> list[dict[str, Any]]:
+def select_items_safe(
+    sb: Client,
+    filters: list[tuple[str, Any]] | None = None,
+    *,
+    in_filters: list[tuple[str, list[Any]]] | None = None,
+    order_col: str | None = None,
+    order_desc: bool = False,
+    limit: int | None = None,
+    offset: int = 0,
+) -> list[dict[str, Any]]:
     """Run items select using ITEM_SELECT_V2, falling back cleanly if optional columns are missing."""
+    for _col, vals in in_filters or []:
+        if not vals:
+            return []
+
     for select_str in (ITEM_SELECT_V2, ITEM_SELECT, ITEM_SELECT_LEGACY):
         try:
             q = sb.table("items").select(select_str)
             for col, val in filters or []:
                 q = q.eq(col, val)
+            for col, vals in in_filters or []:
+                q = q.in_(col, vals)
             if order_col:
                 q = q.order(order_col, desc=order_desc)
-            if limit is not None:
+            if offset > 0 and limit is not None:
+                q = q.range(offset, offset + limit - 1)
+            elif limit is not None:
                 q = q.limit(limit)
             res = q.execute()
             return res.data or []
         except Exception as exc:
             if select_str != ITEM_SELECT_LEGACY and _is_missing_custody_column_error(exc):
+                logger.debug("Fallback items select due to missing optional column: %s", exc)
                 continue
             raise
     return []
+
+
+def archive_expired_active_items(
+    sb: Client,
+    max_age_days: int | None = None,
+    *,
+    force: bool = False,
+) -> int:
+    """Archive ACTIVE items older than item_expiry_days (default 30) and notify owners."""
+    global _LAST_EXPIRY_SWEEP_TS
+    now_ts = time.time()
+    if not force and (now_ts - _LAST_EXPIRY_SWEEP_TS) < _EXPIRY_SWEEP_INTERVAL_SECONDS:
+        return 0
+    _LAST_EXPIRY_SWEEP_TS = now_ts
+
+    eff_days = max_age_days if max_age_days is not None else get_settings().item_expiry_days
+    cutoff = datetime.now(timezone.utc) - timedelta(days=eff_days)
+    active_rows = select_items_safe(sb, [("status", "ACTIVE")], limit=200)
+    archived = 0
+
+    for row in active_rows:
+        item_dt: datetime | None = None
+        raw_created = str(row.get("created_at") or "").strip().replace("Z", "+00:00")
+        if raw_created:
+            try:
+                item_dt = datetime.fromisoformat(raw_created)
+            except ValueError:
+                item_dt = None
+        if item_dt is None:
+            raw_event = str(row.get("event_date") or "").strip()[:10]
+            if raw_event:
+                try:
+                    d = date.fromisoformat(raw_event)
+                    item_dt = datetime(d.year, d.month, d.day, tzinfo=timezone.utc)
+                except ValueError:
+                    item_dt = None
+        if item_dt is None:
+            continue
+        if item_dt.tzinfo is None:
+            item_dt = item_dt.replace(tzinfo=timezone.utc)
+
+        if item_dt < cutoff:
+            item_id = str(row["id"])
+            sb.table("items").update({"status": "RESOLVED"}).eq("id", item_id).execute()
+            try:
+                create_notification_if_missing(
+                    sb=sb,
+                    user_id=str(row["user_id"]),
+                    match_id=None,
+                    title=f"İlan Süresi Doldu ({eff_days} Gün)",
+                    body=(
+                        f"“{row.get('title') or 'Eşya'}” ilanınız {eff_days} günü doldurduğu için "
+                        "arşivlendi. Hâlâ arıyorsanız İlanlarım bölümünden yeniden aktif edebilirsiniz."
+                    ),
+                )
+            except Exception as exc:
+                logger.warning("Expiry notification failed for item %s: %s", item_id, exc)
+            archived += 1
+
+    return archived
 
 
 def row_to_item_out(row: dict[str, Any]) -> ItemOut:
